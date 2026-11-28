@@ -1,6 +1,6 @@
 """Validation (or test) accuracy of single runs, their weight averages (SWA) and seed ensembles.
 
-    python ensemble.py DATA_ROOT WORK_DIR RUN_DIR [RUN_DIR ...] [--test]
+    python ensemble.py WORK_DIR RUN_DIR [RUN_DIR ...] [--test]
 """
 import argparse
 import csv
@@ -12,16 +12,17 @@ import numpy as np
 from ml_genn.utils.data import calc_max_spikes
 from tonic.datasets import DVSGesture
 
-from data import (COUNT_LEVELS, EVDOWNSAMPLING_PARAMS, VALIDATION_SUBJECTS, encode_recordings,
-                  input_channels, load_dataset, split_train_validation)
+from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, VALIDATION_SUBJECTS,
+                  encode_recordings, input_channels, load_dataset, split_train_validation)
 from model import (BATCH_SIZE, CHANNELS, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS, build_network,
                    compile_for_inference)
+from plots import train_dir
 
 # for older runs that did not save these
 DEFAULTS = dict(channels=list(CHANNELS), readout="avg_var_exp_weight", synapse="exponential",
                 subtract_reset=False, output_lr_factor=1.0, count_levels=COUNT_LEVELS,
                 recurrent_weight_sd=0.0, val_subjects=list(VALIDATION_SUBJECTS))
-PER_RUN = ("seed", "run", "config")
+PER_RUN = ("seed", "run", "config", "cache_dir")
 
 
 def load_run_config(run_dir, test):
@@ -53,17 +54,16 @@ def softmax(readout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("data_root", type=Path)
     parser.add_argument("work_dir", type=Path)
     parser.add_argument("run_dirs", type=Path, nargs="+")
     parser.add_argument("--epoch", type=int, help="default: last epoch")
     parser.add_argument("--swa-epochs", type=int, default=20,
                         help="0: no SWA")
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--data", type=Path, default=DATA_DIR)
     args = parser.parse_args()
 
-    run_dirs = [d.resolve() / "train" if (d / "train" / "run_config.json").exists()
-                else d.resolve() for d in args.run_dirs]
+    run_dirs = [train_dir(d) for d in args.run_dirs]
     configs = [load_run_config(d, args.test) for d in run_dirs]
     shared = [{k: v for k, v in c.items() if k not in PER_RUN} for c in configs]
     for d, s in zip(run_dirs[1:], shared[1:]):
@@ -80,10 +80,10 @@ def main():
         raise SystemExit(f"{work_dir / 'readouts.npz'} exists; choose a new work_dir")
 
     if args.test:
-        dataset = load_dataset(args.data_root.resolve(), train=False)
+        dataset = load_dataset(args.data.resolve(), train=False)
         indices = list(range(len(dataset)))
     else:
-        dataset = load_dataset(args.data_root.resolve(), train=True)
+        dataset = load_dataset(args.data.resolve(), train=True)
         _, indices = split_train_validation(dataset, config["val_subjects"])
     x, y, _ = encode_recordings(dataset, indices, config["encoding"],
                                 trial_ms=config.get("trial_ms"), cache_dir=config.get("cache_dir"),
@@ -121,7 +121,8 @@ def main():
         readouts[name] = predict(mean_weights(d, connections, [epoch]))
         correct = (readouts[name].argmax(axis=1) == y).sum()
         logged = "" if args.test else f" (logged during training: {logged_validation(d, epoch)})"
-        print(f"{d.parent.name}, epoch {epoch}: {correct}/{len(y)}{logged}")
+        print(f"{d.parent.name if d.name == 'train' else d.name}, epoch {epoch}: "
+              f"{correct}/{len(y)}{logged}")
         if args.swa_epochs > 0:
             readouts[f"{name}_swa"] = predict(mean_weights(d, connections, swa_epochs))
     np.savez(work_dir / "readouts.npz", y=y, subjects=subjects, indices=np.array(indices),

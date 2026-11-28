@@ -1,19 +1,31 @@
 {
   "encoding": "evdownsampling",
+  "evd_tau_theta_ms": 420.0,
+  "evd_tau_accumulator_ms": 16.0,
+  "evd_beta": 1.2,
   "crop_ms": 4000,
+  "val_subjects": [21, 22, 23],
+
+  "channels": [16, 16, 8],
+  "downsample": "pool",
+  "readout": "avg_var_exp_weight",
+  "tau_mem_ms": 50.0,
+  "tau_syn_ms": 5.0,
+  "synapse": "exponential",
+  "spiking_weight_sd": 0.9375,
+
   "epochs": 100,
-  "seed": 1,
-  "lr": 0.003,
+  "batch_size": 32,
+  "lr": 0.006,
   "lr_schedule": "cosine",
   "warmup_epochs": 5,
   "grad_limit": 200,
+  "max_spikes": 6242,
   "reg_strength": [5e-9, 5e-9],
   "reg_target": 100,
-  "downsample": "pool",
-  "tau_mem_ms": 20.0,
-  "tau_syn_ms": 5.0,
-  "spiking_weight_sd": 0.375,
-  "evd_tau_theta_ms": 420.0,
-  "evd_tau_accumulator_ms": 16.0,
-  "evd_beta": 1.2
+  "seed": 1,
+
+  "aug_shift_px": 4,
+  "aug_zoom": [0.8, 1.2],
+  "aug_rotate_deg": 10
 }

@@ -12,18 +12,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.optimize import linear_sum_assignment
 
-from compare_conv1_filters import REFERENCE, cosine, load_state_dict, reshape_conv_weight
-from run_labels import PAPER, initial_label, load_config, run_label
-
-POLARITIES = ("OFF", "ON")
-
-
-def matched(a, b):
-    similarity = cosine(a, b)
-    rows, cols = linear_sum_assignment(-similarity)
-    return similarity[rows, cols], cols
+from plots import (PAPER, POLARITIES, REFERENCE, initial_label, load_config, matched,
+                   paper_conv1, plot_filter_pair, run_label, train_dir)
 
 
 def spatial(w):
@@ -32,11 +23,6 @@ def spatial(w):
 
 def raw(w):
     return w
-
-
-def train_dir(path):
-    path = path.resolve()
-    return path / "train" if (path / "train" / "run_config.json").exists() else path
 
 
 def similarity_report(banks, seeds, ours, transform, draws):
@@ -102,32 +88,6 @@ def plot_matrix(matrix, names, chance, path, title):
     plt.close(fig)
 
 
-def plot_filter_pair(theirs, ours, our_name, path):
-    values, order = matched(theirs, ours)
-    n = theirs.shape[-1]
-    fig = plt.figure(figsize=(n * 0.8 + 1.2, 4.6))
-    grid = fig.add_gridspec(5, n, height_ratios=[1, 1, 0.3, 1, 1], left=0.09, right=0.99,
-                            top=0.88, bottom=0.02, hspace=0.3, wspace=0.1)
-    for group, (w, filters, first_row) in enumerate(((theirs, range(n), 0), (ours, order, 3))):
-        for col, f in enumerate(filters):
-            scale = np.abs(w[..., f]).max()
-            for p in range(2):
-                ax = fig.add_subplot(grid[first_row + p, col])
-                ax.imshow(w[:, :, p, f] / scale, cmap="RdBu_r", vmin=-1, vmax=1)
-                ax.set_xticks([])
-                ax.set_yticks([])
-                if col == 0:
-                    ax.set_ylabel(POLARITIES[p], fontsize=8)
-                if p == 0 and group == 1:
-                    ax.set_title(f"{values[col]:.2f}", fontsize=7)
-    fig.text(0.01, 0.68, PAPER, fontsize=10, va="center", rotation=90)
-    fig.text(0.01, 0.22, f"Ours\n{our_name}", fontsize=10, va="center", ha="left",
-             rotation=90, multialignment="center")
-    fig.suptitle(f"Conv1 filters, matched one-to-one (mean cosine {values.mean():.2f})")
-    fig.savefig(path, dpi=200)
-    plt.close(fig)
-
-
 def file_name(label):
     keep = "".join(c if c.isalnum() else "_" for c in label.lower())
     return "_".join(part for part in keep.split("_") if part)
@@ -143,7 +103,7 @@ def main():
     parser.add_argument("--reference", type=Path, default=REFERENCE)
     args = parser.parse_args()
 
-    theirs = reshape_conv_weight(load_state_dict(args.reference)["0.weight"])
+    theirs = paper_conv1(args.reference)
     banks, seeds = {PAPER: theirs}, {PAPER: None}
     initial = None
     for d in map(train_dir, args.run_dirs):

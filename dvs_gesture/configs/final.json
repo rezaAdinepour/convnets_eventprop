@@ -1,0 +1,13 @@
+{
+  "base": "base.json",
+  "train_all": true,
+  "epochs": 200,
+  "runs": {
+    "final_seed1": {"seed": 1},
+    "final_seed2": {"seed": 2},
+    "final_seed3": {"seed": 3},
+    "final_seed4": {"seed": 4},
+    "final_seed5": {"seed": 5},
+    "final_seed6": {"seed": 6}
+  }
+}

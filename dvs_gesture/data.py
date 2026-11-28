@@ -30,9 +30,13 @@ COUNT_LEVELS = 4
 def input_channels(encoding, count_levels=COUNT_LEVELS):
     return 2 * count_levels if encoding == "counts" else 2
 
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = Path(os.environ.get("DVS_GESTURE_DATA", ROOT / "data"))
+CACHE_DIR = Path(os.environ.get("DVS_GESTURE_CACHE", ROOT / "cache"))
+RESULTS_DIR = Path(os.environ.get("DVS_GESTURE_RESULTS", ROOT / "results"))
+
 # from the authors' test_script_genn.py
-EVDOWNSAMPLING_REPO = Path(os.environ.get(
-    "EVDOWNSAMPLING_REPO", Path(__file__).resolve().parents[2] / "EvDownsampling"))
+EVDOWNSAMPLING_REPO = ROOT / "third_party" / "evdownsampling"
 TAU_THETA_MS = 420.0
 TAU_ACCUMULATOR_MS = 16.0
 BETA = 1.2
@@ -42,7 +46,7 @@ EVDOWNSAMPLING_PARAMS = (TAU_THETA_MS, TAU_ACCUMULATOR_MS, BETA)
 def load_dataset(data_root: Path, train: bool):
     folder = data_root / "DVSGesture" / ("ibmGestureTrain" if train else "ibmGestureTest")
     if not folder.is_dir():
-        raise FileNotFoundError(f"{folder} not found; this script never downloads data")
+        print(f"{folder} not found, downloading DVS Gesture to {data_root}")
     return DVSGesture(save_to=str(data_root), train=train)
 
 

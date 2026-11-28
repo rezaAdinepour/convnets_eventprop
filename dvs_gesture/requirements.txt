@@ -1,0 +1,7 @@
+numpy==2.5.5
+scipy==1.17.1
+matplotlib==3.11.2
+tqdm==4.70.1
+tonic==1.5.0
+pygenn @ https://github.com/genn-team/genn/archive/refs/tags/5.5.0.zip
+ml_genn @ git+https://github.com/genn-team/ml_genn.git@a00d91bf18450716d099e4d1caf400c0aaf40b2a#subdirectory=ml_genn

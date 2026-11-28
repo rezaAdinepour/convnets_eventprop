@@ -1,0 +1,1005 @@
+# Lab notes: DVS Gesture ConvSNN with EventProp
+
+Every experiment in order. Commands, file names and configs here refer to the code at the
+time (see git history); README.md describes the current code.
+
+A small convolutional spiking network trained on DVS Gesture with mlGeNN's
+`EventPropCompiler`. The layer sizes follow the surrogate-gradient model in
+`deep-snn-deployment-on-spinnaker2-single-chip-using-nir` (`PTQ/Training/PTQ.py`);
+the training here is EventProp, not surrogate gradients.
+
+Tested against mlGeNN `ml_genn_3` at `a00d91bf18450716d099e4d1caf400c0aaf40b2a`,
+PyGeNN 5.5.0, Tonic 1.5.0 and EvDownsampling (`anindyaghosh/EvDownsampling`) at
+`1971fb35f37bff4aa6e1d3b3d749e7d3c560fd1a`.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `data.py` | Load DVS Gesture with Tonic, split by subject, encode each recording as input spikes |
+| `model.py` | Network definition and the training / inference compilers |
+| `train.py` | Training loop with per-epoch CSV logs and checkpoints |
+| `evaluate.py` | Reload the best epoch and evaluate validation (or, once, the test set) |
+| `ensemble.py` | Per class and subject accuracy of several runs (e.g. seeds) at one epoch, of their weights averaged over the last epochs (SWA), and of the ensembles that average their softmax outputs; `--test` for final runs |
+| `plot_training.py` | Plot validation accuracy and training loss of one or more runs |
+| `compare_conv1_filters.py` | Plot a run's conv1 filters next to those of the Arfa et al. snnTorch checkpoint (read without PyTorch), matched one-to-one by cosine similarity |
+| `conv1_similarity.py` | conv1 filters of several runs against the Arfa et al. checkpoint, each other (seed vs seed) and chance (random Gaussian banks), by matched cosine similarity; no GPU |
+| `weight_change.py` | Per layer and epoch, how far the weights moved from their initial values (relative change, correlation, sd, step size), from the checkpoints; no GPU |
+| `activity.py` | Spike statistics across neurons (mean, sd, percentiles; used by `train.py`) and their plot from a `spikes.csv` or `activity.csv` |
+| `activity_over_training.py` | Validation only: activity per layer over training, re-run from a run's checkpoints without augmentation |
+| `run_labels.py` | Short run and layer names for figures |
+| `polarity_balance.py` | ON vs OFF counts of the raw events and of the EvDownsampling input (from the training cache), per split and class |
+| `activity_profile.py` | Events per 500 ms bin of every training/validation recording: leading and trailing silences that trimming would remove |
+| `run.sh` | Run `train.py` in a new, timestamped experiment directory |
+
+## Data
+
+* Official train set split by subject: subjects 1-20 for training (934 recordings),
+  21-23 for validation (143). The official test set (subjects 24-29, 264) is only
+  used by `evaluate.py --test`.
+* `val_subjects` (`--val-subjects`) picks other validation subjects. Fold 2 is subjects 1-3
+  (14 sessions, 154 recordings; training on subjects 4-23, 923 recordings).
+* Denoise (10 ms), downsample 128x128 to 32x32, add a one-pixel silent border (34x34x2).
+* Whole recordings at 1 ms bins. By default all trials last as long as the longest
+  recording (18,454 ms) and shorter recordings are followed by silence.
+  `--trial-ms T` instead compresses (or stretches) every recording linearly into
+  exactly T ms before encoding, so each gesture fills the whole trial. Time
+  constants (neurons and EvDownsampling) then act on compressed time.
+  `--crop-ms T` instead keeps only the first T ms of each recording in real time
+  (from its first event, before denoising); recordings shorter than T are followed
+  by silence. `--trial-ms` and `--crop-ms` cannot be combined.
+* `--encoding occupancy` (default): one spike per pixel, polarity and 1 ms bin that
+  contains at least one event, using mlGeNN's
+  `preprocess_tonic_spikes(dt=1, histogram_thresh=1)`.
+* `--encoding counts`: the event counts of the occupancy bins, thermometer coded because
+  `SpikeInput` emits at most one spike per neuron and 1 ms step. Each polarity gets
+  `--count-levels K` channels (default 4); channel k (k = 1..K) spikes in a bin with at
+  least k events, so the input is 34x34x2K and channels k = 1 are the occupancy encoding.
+  Real time only (`--crop-ms`, not `--trial-ms`). Training prints the input spikes per level.
+* `--encoding evdownsampling`: the authors' real-time GeNN implementation
+  (`EventDownsampleGeNN` in `event_downsampling_genn.py`), with the parameters of
+  their `test_script_genn.py` (tau_theta 420 ms, tau_accumulator 16 ms, beta 1.2, dt 1 ms).
+  The author confirmed by email (20 Nov 2026) that these are the values used for
+  DVS Gesture in the paper, the same as for the outdoor scenes and not tuned for DVS Gesture.
+  (`ncaltech_testing.py` passes tau_theta 16 and tau_accumulator 420 to the NumPy version.)
+  It replaces the 4x spatial downsampling. The repository is expected next to this
+  one (`Projects/EvDownsampling`); override with `EVDOWNSAMPLING_REPO=...`. Its
+  GeNN code is built in `<cache dir>/evdownsampling_genn/`.
+* The SpikeInput buffer is `BATCH_SIZE * calc_max_spikes(...)`, as in the mlGeNN examples.
+
+### Checks against the library and the authors' code (commit `74c640c`)
+
+`check_encodings.py` (removed afterwards) compared the first training recording of
+each class (11 recordings):
+
+* the previous hand-written occupancy encoder and `preprocess_tonic_spikes` gave
+  identical spikes for all 11;
+* the previous hand-written EvDownsampling (from Eq. 1 of the paper) and
+  `EventDownsampleGeNN` gave 1,807,106 vs 1,807,110 spikes, identical in 10
+  recordings and 4 spikes apart in one;
+* the authors' NumPy version (`event_based_downsampling.py`) failed on all 22 calls:
+  `setting an array element with a sequence` when exactly one pixel of a polarity
+  fires in a step, and an int32 casting error with float ms times. With integer us
+  times it also multiplies beta by 1000.
+
+## Architecture
+
+Same layer sizes as the reference model (`ml_genn` branch `sirine_dvs_gesture`,
+`examples/dvs_gesture.py`), with two library-level substitutions:
+
+* The reference's `Conv2D(..., conv_padding=1)` needs integer padding, which only
+  exists on `sirine_dvs_gesture`; `ml_genn_3` accepts only `"valid"`/`"same"`.
+  A one-pixel silent input border gives the same result.
+* The reference's `AvgPoolDense2D` (3x3x8 pooled -> 256) is replaced by
+  `AvgPoolConv2D` with a full-field 3x3 valid convolution, i.e. the same 72x256
+  dense weights. A trainable `AvgPoolDense2D` uses a rank-2 Toeplitz kernel, and
+  GeNN 5.5.0 fails in `_create_backend` with
+  `vector::_M_range_check: __n (which is 2) >= this->size() (which is 2)` when it
+  is combined with a rank-4 Toeplitz `AvgPoolConv2D` in one training model; alone
+  it builds (`check_build.py`, commit `c277896`).
+
+Stage-5 variants (`--downsample`, `--no-hidden`), all with the same conv1 and conv2:
+
+| Variant | conv3 | hidden | output | Trainable weights |
+|---|---|---|---|---|
+| `pool` (default) | 2x2 sum-pool + 3x3 same -> 7x7x8 | 2x2 sum-pool + 3x3 valid (72 -> 256) | 256 -> 11 | 25,504 |
+| `--downsample stride` | 3x3 valid, stride 2 -> 7x7x8 | Dense 392 -> 256 | 256 -> 11 | 107,424 |
+| `--downsample conv3-stride` | 3x3 valid, stride 2 -> 7x7x8 | as `pool` | 256 -> 11 | 25,504 |
+| `--no-hidden` | as `pool` | none | 392 -> 11 | 8,568 |
+
+Strided conv3 sees no sum-pool, so each weight gets a quarter of the presynaptic
+spikes that the pooled version gets; the initial weight sd (0.375) is unchanged.
+
+## Training setup
+
+Batch size 32, Adam (lr 0.001, constant by default; see `--lr`, `--lr-schedule cosine`
+and `--warmup-epochs`), sparse categorical cross-entropy on the
+`avg_var_exp_weight` readout, LIF hidden neurons (tau_mem 20 ms, exponential
+synapses 5 ms), `strict_buffer_checking=True`, `max_spikes=6242` (`--max-spikes`). Training data
+is reshuffled every epoch (`shuffle=True`).
+
+With mlGeNN's EventProp the backward pass of each batch runs during the next
+batch, so the last (partial) batch of every epoch gets no weight update. The
+shuffle means a different set of recordings is affected each epoch.
+
+## Running
+
+```bash
+cd dvs_gesture
+./run.sh --config configs/base.json
+```
+
+Settings live in JSON files in `configs/`, with keys named like `train.py`'s options
+(`grad_limit` for `--grad-limit`). Options given on the command line override the file.
+`configs/base.json` is the current best setup (run `20261121_121123`). A sweep file
+extends a base config and lists named runs, each with only the settings it changes:
+
+```json
+{"base": "base.json", "runs": {"lr_6e-3": {"lr": 0.006}, "grad_100": {"grad_limit": 100}}}
+```
+
+`sweep.py` trains its runs one after another with `run.sh` (any Python 3; it only
+starts `run.sh`), naming each directory `dvs_gesture_b32_<date>_<time>_<run>`:
+
+```bash
+python3 sweep.py configs/sweep_stage_h.json             # all runs
+python3 sweep.py configs/sweep_stage_h.json grad_100    # only some
+./run.sh --config configs/sweep_stage_h.json --run grad_100   # one run directly
+```
+
+Besides the options above, the configs can set `tau_mem_ms` (spiking layers; the
+output readout keeps 20 ms), `tau_syn_ms`, `spiking_weight_sd` (initial weight sd of
+the spiking layers, default 0.375), `synapse` of the spiking layers (`exponential`,
+default, or `delta`; the output keeps the exponential synapse), `subtract_reset` (subtract
+the threshold after a spike instead of resetting v to 0; default off), `readout` of the output
+(`avg_var_exp_weight`, default, `avg_var` or `max_var`) and the EvDownsampling
+parameters `evd_tau_theta_ms`, `evd_tau_accumulator_ms` and `evd_beta` (defaults 420, 16, 1.2).
+
+Training data augmentation (`aug_shift_px`, `aug_zoom` as `[low, high]`, `aug_rotate_deg`;
+off by default) redraws every epoch, per training recording, a shift, zoom and rotation
+of the 32x32 input grid (`data.augment_spikes`). Each input neuron copies the spike train
+of the nearest source pixel with the same polarity, so no neuron fires more often than in
+the cached encoding, and pixels pulled from outside the sensor are silent. Validation and
+test recordings are never augmented. Zoom above 1 or rotation can make several pixels copy
+one source, so the input buffer is then 4x larger, and training stops if an epoch's
+augmented input would not fit. No horizontal flips: they swap the left- and right-arm
+classes.
+
+`batch_size` (default 32) is the training batch; it scales that ring memory linearly.
+Inference (`evaluate.py`, `ensemble.py`) always uses batch 32. The run directory keeps
+the `dvs_gesture_b32_` prefix whatever the batch; `run_config.json` records the real one.
+
+`output_lr_factor` (default 1) scales the Adam learning rate of the output weights only;
+the schedule keeps the ratio. `channels` (default `[16, 16, 8]`) sets the filters of conv1-3.
+Memory grows with the number of neurons: EventProp keeps a spike-time ring of
+batch x neurons x `MAX_SPIKES` x 4 bytes per population (8.1 GB at the default width), and
+PyGeNN holds it in host memory as well as on the GPU. `[24, 24, 16]` (11.3 GB) does not fit:
+with 37 GB of host memory free the kernel killed it for host memory (`dmesg`: 21 GB anonymous
+plus 14 GB shared, smoke run `20261123_180348_smoke_wide`), and with 54 GB free GeNN failed to
+allocate it on the 16 GB GPU (`cuda runtime error 2: out of memory`, `20261123_181018_smoke_wide`).
+`[16, 16, 16]` widens only conv3, the 7x7x8 bottleneck into the hidden layer (+4% neurons).
+
+mlGeNN's LIF neuron integrates `dv/dt = (-v + Isyn) / tau_mem`, so an input spike
+moves `v` by about `weight * tau_syn / tau_mem`. A longer `tau_mem` with the same
+weights starts almost silent: with `tau_mem_ms` 50 and sd 0.375 (run
+`20261121_193931`, 2 epochs) the hidden layer fired 3.4 spikes per neuron in epoch 0
+instead of 87. Its `LambdavLimit` was 0 in both epochs, with every lambda_V zero. A zero
+limit clamps every later adjoint jump to 0, so no loss gradient passed through the hidden
+layer again. The `tau_mem` sweep runs therefore scale `spiking_weight_sd` with
+`tau_mem`, and training stops with an error when any layer's limit reaches 0.
+
+Encoded recordings are cached in `Experiments/dvs_gesture_encoding_cache/`
+(override with `CACHE_DIR=...`), one file per split, encoding, `--trial-ms` / `--crop-ms`
+and EvDownsampling parameters.
+The file name contains a hash of the recordings, the preprocessing constants and
+the encoder code, so changing any of them creates a new cache file instead of
+reusing a stale one. `evaluate.py` uses the same cache.
+
+Each run creates `Experiments/dvs_gesture_b32_<date>_<time>/` with
+`git_commit.txt`, `train.log` and a `train/` directory containing:
+
+| File | Contents |
+| --- | --- |
+| `run_config.json` | All settings used (encoding, trial length, buffer sizes, learning rate, regulariser, time constants, EvDownsampling parameters, seed, ...) and the config file and run name |
+| `metrics.csv` | Per epoch: train and validation correct/total, mean training loss, seconds, weight learning rate (`lr`; absent before stage 4b) |
+| `spikes.csv` | Per epoch, split and hidden layer: mean and max spikes per neuron per gesture, fraction of silent neurons |
+| `adjoint_limits.csv` | Per epoch and hidden layer: EventProp's adaptive adjoint clamp `LambdavLimit`, and the fraction of (neuron, example) pairs whose lambda_V was zero for the whole backward pass (from `LambdavAbsSum`, averaged over batches) |
+| `lambda_trace.csv` | Only with `--lambda-epochs`: for the first training example of those epochs, per hidden layer, the clamp used, its forward spikes, the fraction of (timestep, neuron) entries with lambda_V = 0, neurons with lambda_V = 0 throughout, jumps clipped to exactly +/-`LambdavLimit` (total and per forward spike), and median / max abs lambda_V |
+| `delays.csv` | Only with `--delay-layers`: per epoch and delay connection, mean, sd, median and 95th percentile of the delays (timesteps = ms) and the fractions at 0 and at the maximum |
+| `checkpoints/` | Weights (`<epoch>-<layer>-weight.npy`) and, with `--delay-layers`, delays (`<epoch>-<layer>-delay.npy`) after every epoch and before training (`initial-...`) |
+
+`--delay-layers output` learns synaptic delays on the hidden -> output Dense
+connection (mlGeNN EventProp delay learning, Adam on the delays). Delays start from
+U(0, `--init-delay-ms`) (default 50; a constant start would make mlGeNN skip the
+delayed adjoint lookup), are clipped to [0, `--max-delay-ms`] (default 150) and use
+`--delay-lr` (default 0.1, in timesteps). These defaults are untuned starting points.
+
+Only the output connection is allowed: with delay learning on any kernel connection
+GeNN 5.5.0 fails in `_create_backend` with
+`vector::_M_range_check: __n (which is 0) >= this->size() (which is 0)`, both for
+Toeplitz (`hidden`, run `20261121_020024`) and procedural-kernel connectivity
+(`conv1`, run `20261121_020425`). The Dense output connection builds and its delays
+change during training (run `20261121_015858`, 2 epochs).
+
+Output delays did not help (4 s EvDownsampling, grad limit 200, regulariser 5e-9,
+seed 1, 100 epochs):
+
+| Run | Delays | Best (epoch) | Last 20 | Train last 20 | s/epoch |
+|---|---|---|---|---|---|
+| `20261120_203626` | none | 118 (93) | 115.0 | 86.6% | 47.8 |
+| `20261121_020639` | output, defaults | 113 (72) | 111.2 | 85.9% | 49.8 |
+
+- The gap (3.9 on the last-20 mean) is about the seed noise (about 4/143), so this
+  shows no benefit rather than harm.
+- Spike counts and adjoint limits of every hidden layer match the baseline to within 1%.
+- Delays (ms): mean 25.4 -> 23.7, sd 14.5 -> 24.4, 95th percentile 47.7 -> 69.9, at 0
+  1.8% -> 28%, none at 150. The sd was still growing at epoch 99.
+- Delays are therefore off by default. Delays inside the network (where they could
+  combine features over time) need kernel connectivity and are blocked by the GeNN
+  error above.
+
+`--train-all` trains on all 23 training subjects (1077 recordings) without
+validation; choose `--epochs` beforehand from validation runs. `evaluate.py`
+then uses the last epoch and only accepts `--test`.
+
+Evaluate the best epoch (most correct validation predictions, earliest on a tie):
+
+```bash
+python evaluate.py ../../../Experiments/reference_data_verified_vdCGRkGx RUN_DIR/train
+```
+
+## Known issue: convolutional weights stop changing
+
+In the earlier 100-epoch runs (batch size 1) conv1-conv3 stopped changing after
+epoch 32-35. In a batch-32 run (`Experiments/dvs_gesture_AcMYdMDZ`) the same
+happened by epoch 3-4, and `adjoint_limits.csv` showed `LambdavLimit` = 0.0 for
+conv1-conv3 from then on (hidden decayed to ~1e-14).
+
+`LambdavLimit` is recomputed after every batch as
+`grad_limit * sum|lambda_V| / timesteps / batch / neurons` and the jump of
+`lambda_V` at each spike is clipped to +/-`LambdavLimit`. Because the mean is
+taken over all 18,454 timesteps of a whole-gesture trial, the limit is very
+small; once a layer's clipped jumps are all zero, the next limit is zero too and
+that layer (and every layer before it) receives no gradient for the rest of
+training. A batch-4 run with `--grad-limit 1000` (`dvs_gesture_mDpU3kNE`) kept
+all layers changing for 100 epochs.
+
+At batch size 32, `--grad-limit 1000` only delays this: in a 200-epoch run
+(`dvs_gesture_b32_20261118_154008`) the conv1/conv2 limits fell from ~2.5e-8
+(epoch 40) to ~9e-12 (epoch 199), conv2 activity fell from ~7 to ~1.5 spikes per
+neuron, and validation accuracy dropped from 108/143 (epoch 63) to ~101/143.
+Shorter trials (`--trial-ms`) are the current attempt to avoid it.
+
+Because the limit is divided by the number of timesteps, the same `grad_limit` is
+about 9x tighter on whole real-time trials (18,454 steps) than on 2000 ms trials.
+EvDownsampling, real time, regulariser 1e-8, grad limit 100, seed 1, 100 epochs:
+
+| Run | Trial | Best validation | Last-20 mean | Last train | conv1 `LambdavLimit` (epochs 9 / 99) |
+| --- | --- | --- | --- | --- | --- |
+| `dvs_gesture_b32_20261120_144157` | whole recording, 18,454 ms | 95/143 (epoch 58) | 86.5 | 68.4% | 6.3e-11 / 3.7e-28 |
+| `dvs_gesture_b32_20261120_131943` | first 2000 ms (`--crop-ms 2000`) | 113/143 (epoch 83) | 107.4 | 88.8% | 1.7e-5 / 1.8e-5 |
+
+On whole trials the conv1 limit shrinks by about 80x every 10 epochs; on 2000 ms
+trials all limits stay at 1e-5 to 6e-5.
+
+### lambda_V diagnosis (`--lambda-epochs 0 4 9 19`, 20 epochs, seed 1)
+
+| Run | Trial, grad limit | Validation at epoch 19 | conv1 jumps clipped to +/-limit (epochs 4 / 9 / 19) | conv1 limit at epoch 19 |
+| --- | --- | --- | --- | --- |
+| `dvs_gesture_b32_20261120_164406` | whole, 100 | 59/143 | 99.9% / 99.98% / 100% | 8.2e-13 |
+| `dvs_gesture_b32_20261120_170357` | whole, 1000 | 55/143 | 0.02% / 0.02% / 0.03% | 2.4e-5 |
+| `dvs_gesture_b32_20261120_172859` | first 2000 ms, 100 | 89/143 | 0.15% / 0.09% / 0.03% | 1.8e-5 |
+
+* With grad limit 100 on whole trials almost every conv1 jump (and, at epoch 4, every
+  conv2 jump) is clipped, so lambda_V there is set by the clamp and the clamp
+  shrinks each batch. With grad limit 1000, or 2000 ms trials, the clamp almost never binds.
+* Many lambda_V values are exactly zero in all runs, also at epoch 0 when the limit is
+  still 1.0 (no clipping): 84% of conv1 neurons have lambda_V = 0 throughout the first
+  example, and over all batches 64-77% of conv1 and 18-34% of `hidden`
+  (neuron, example) pairs. A hidden neuron's lambda_V only jumps at its own spikes,
+  so a neuron that does not fire in an example gets no gradient from it; after a
+  spike lambda_V decays with tau_mem and reaches float32 zero after long silences.
+* A grad limit of 1000 removes the clipping but does not make whole trials learn as
+  fast as 2000 ms trials. In mlGeNN the output drive of `avg_var_exp_weight` is divided
+  by the trial length, while the `SpikeCount` drive added at each spike is not, so the
+  same regulariser strength is about 9x stronger relative to the loss on whole trials.
+* Re-running the same seed is not bit-identical on the GPU: validation differed by up
+  to 4/143 per epoch from the Stage 1 runs (`144157`, `131943`) over the first 20 epochs.
+
+### Regulariser strength on whole real-time trials (grad limit 1000, seed 1, 20 epochs)
+
+| Run | `--reg-strength` | Validation / train at epoch 19 | conv1 `LambdavLimit` at epoch 19 | Train spikes per neuron (conv1 / conv2 / hidden) |
+| --- | --- | --- | --- | --- |
+| `dvs_gesture_b32_20261120_170357` | 1e-8 1e-8 | 55/143, 408/934 | 2.4e-5 | 45 / 50 / 95 |
+| `dvs_gesture_b32_20261120_174642` | 1e-9 1e-9 | 76/143, 525/934 | 2.4e-6 | 45 / 50 / 96 |
+| `dvs_gesture_b32_20261120_181129` | 0 1e-10 | 81/143, 617/934 | 2.4e-8 | 14 / 10 / 72 |
+| `dvs_gesture_b32_20261118_133711` (seed 0, earlier EvDownsampling code) | 0 1e-10 | 83/143, 622/934 | 3.1e-8 | 15 / 12 / 75 |
+
+* The limit (proportional to the mean |lambda_V|) scales with the regulariser
+  strength, so with 1e-8 or 1e-9 the hidden-layer adjoints on whole trials are
+  almost entirely `SpikeCount` drive; without it they are about 1000x smaller.
+* With almost no regulariser the run reproduces `133711`, so its better accuracy came
+  from the regulariser setting, not from its seed or the earlier EvDownsampling code.
+* The same setting over 200 epochs (`dvs_gesture_b32_20261118_154008`) peaked at
+  108/143 (epoch 63) while the conv1 limit fell from ~2e-8 (epoch 49) to 9e-12 (epoch 199).
+
+### Activity profile of the recordings (`activity_profile.py`)
+
+`Experiments/dvs_gesture_activity_20261120_191055` (training and validation subjects,
+500 ms bins, after denoising):
+
+* There are no silent stretches inside the recordings: with a threshold of 10% of the
+  busiest bin, the median leading and trailing silence is 0 ms (95th percentile 0 and
+  500 ms) and trimming would keep >= 99.2% of the events in 95% of recordings.
+* Recording length: median 6.4 s, 95th percentile 9.4 s; 13% are longer than 8 s and
+  3.3% longer than 10 s. The longest training recording is 12.8 s; the 18,454 ms trial
+  length comes from one validation recording (subject 21, whose recordings average 9.5 s).
+* So on whole-recording trials the silence is the padding after each gesture: a median
+  recording is followed by about 12 s of silence, and the loss drive is averaged over it.
+
+### Real-time window (EvDownsampling, seed 1, 100 epochs)
+
+Grad limit and regulariser strength are scaled with the window length from the 2 s run
+(grad limit 100, strength 1e-8), so the regulariser keeps the same weight against the
+1/T loss drive. Validation is out of 143; "last 20" is the mean of epochs 80-99.
+
+| Run | Trial | Grad limit | Regulariser | Best (epoch) | Last 20 | Train, last 20 | s/epoch |
+|---|---|---|---|---|---|---|---|
+| `20261120_131943` | first 2 s | 100 | 1e-8 | 113 (83) | 107.4 | 88.8% | |
+| `20261120_203626` | first 4 s | 200 | 5e-9 | 118 (93) | 115.0 | 86.6% | 52 |
+| `20261120_220835` | first 6 s | 300 | 3e-9 | 118 (97) | 114.5 | 82.0% | 56 |
+| `20261120_235241` | first 8 s | 400 | 2.5e-9 | 117 (97) | 113.5 | 79.0% | 60 |
+| `20261120_185021` | whole (18.5 s) | 1000 | 0 / 1e-10 | 109 (92) | 106.0 | 81.3% | 35 |
+
+* 4, 6 and 8 s are equal within the seed-to-seed spread (about 4/143) and all beat 2 s
+  and the whole recording by about 7-9 examples. 4 s is kept: shortest latency and
+  cheapest of the three.
+* None of the windowed runs has converged: validation still rises in epochs 90-99 and
+  training accuracy is only 79-87%, with a train-validation gap of -0.4 to 6 points.
+  The model underfits; it does not overfit.
+* With the scaled regulariser the hidden layer sits at its target (95-100 spikes per
+  gesture) and the conv layers at 45-62; adjoint limits stay at 4e-6 to 1e-5 throughout.
+* Whole recording: the conv1 limit stays at 1e-8 to 3e-8 up to epoch 99 (no collapse
+  as in the 200-epoch run). In the epoch-99 trace, 9.9% of conv2's backward jumps hit the
+  limit (0.1% at epoch 49), and the median non-zero |lambda_V| is 1e-19 to 1e-14.
+  Most of the adjoint has decayed to almost nothing over the 12 s of padding.
+* s/epoch follows spike counts, not trial length: the sparse whole-recording run is the
+  fastest.
+
+### Learning-rate schedule (4 s EvDownsampling, grad limit 200, regulariser 5e-9, seed 1, 100 epochs)
+
+| Run | Weight lr | Best (epoch) | Val, epochs 40-59 | Last 20 | Train, last 20 | Train loss, epoch 99 |
+|---|---|---|---|---|---|---|
+| `20261120_203626` | constant 1e-3 | 118 (93) | 102.8 | 115.0 | 86.6% | 0.529 |
+| `20261121_105040` | cosine from 1e-3 | 104 (78) | 101.0 | 103.5 | 81.1% | 0.709 |
+| `20261121_121123` | 5-epoch warm-up to 3e-3, then cosine | 117 (48) | 113.7 | 113.2 | 88.6% | 0.448 |
+
+* Cosine from 1e-3 halves the total step size and underfits further (train 81%).
+* At 3e-3 the model reaches the constant-1e-3 final level (113-115) by epoch 40, about
+  twice as fast, then stays flat: train accuracy stops at about 88% from epoch 50 while
+  the lr is still above 1e-3. Its last 20 equals the baseline within the seed spread.
+* So once training has converged, the ceiling is about 88% train / 79% validation.
+  More or longer optimisation does not move it; this points at the model and input (stage 5).
+* Spike counts and adjoint limits at epoch 99 are within 10% of the baseline in all runs.
+* Default stays constant 1e-3. 3e-3 with warm-up and cosine converges within 100 epochs,
+  so it suits comparisons of model variants whose convergence speed differs.
+
+### Stride vs pool and dense-layer ablation (4 s EvDownsampling, grad limit 200, regulariser 5e-9, seed 1, 100 epochs, 5-epoch warm-up to lr 3e-3 then cosine)
+
+| Run | Variant | Weights | Best (epoch) | Last 20 | Train, last 20 | Train loss, epoch 99 | s/epoch |
+|---|---|---|---|---|---|---|---|
+| `20261121_121123` | `pool` | 25,504 | 117 (48) | 113.2 | 88.6% | 0.448 | 52.3 |
+| `20261121_141930` | `--downsample stride` | 107,424 | 105 (48) | 102.5 | 94.1% | 0.314 | 44.3 |
+| `20261121_153308` | `--no-hidden` | 8,568 | 99 (46) | 94.2 | 86.5% | 0.524 | 47.3 |
+| `20261121_172832` | `--downsample conv3-stride` | 25,504 | 108 (58) | 105.2 | 84.2% | 0.626 | 44.0 |
+
+* All three changes lose far more than the seed spread (about 4/143) on the last-20 mean:
+  stride by 10.7, conv3-stride by 8.0 and no hidden layer by 19.1.
+* Stride fits the training set better (94% train, past the pool model's 88% ceiling)
+  but generalises worse: the train-validation gap grows from 9 to 22 points.
+* The conv3-stride control separates the two changes in `stride`. With the pooled hidden
+  layer and the same weight count as `pool`, striding conv3 lowers both training (84%)
+  and validation accuracy, so striding itself costs about 8 points. The 4x larger Dense
+  hidden layer of `stride` recovers training accuracy but not validation accuracy, so it
+  causes the overfitting. At epoch 0 strided conv3 fires 5 spikes per neuron per gesture
+  against 42 with the sum-pool, and validation lags early (72 vs 84 at epoch 9), but the
+  activity matches by epoch 50.
+* Without the hidden layer, training accuracy is only 2 points lower but validation
+  drops by 13 points. The dense mixing layer matters mainly for generalisation.
+* In all four, every layer reaches the same activity by epoch 50 (conv1 46, conv2 60-62,
+  conv3 76-87, hidden 98 spikes per neuron per gesture), and the adjoint limits stay at 5e-6 to 1e-5.
+* `pool` stays the default.
+
+### Stage H sweep: one parameter at a time (`configs/sweep_stage_h.json`, base `configs/base.json` = run `20261121_121123`, seed 1, 100 epochs)
+
+| Run | Change | Best (epoch) | Epochs 60-79 | Last 20 | Train, last 20 | Train loss, epoch 99 |
+|---|---|---|---|---|---|---|
+| `20261121_121123` | base | 117 (48) | 112.5 | 113.2 | 88.6% | 0.448 |
+| `20261121_194843_lr_6e-3` | lr 6e-3 | 120 (77) | 115.7 | 117.2 | 92.2% | 0.347 |
+| `20261121_212041_lr_1e-2` | lr 1e-2 | 120 (41) | 114.5 | 115.6 | 93.2% | 0.303 |
+| `20261121_225637_reg_1e-9` | regulariser 1e-9 | 116 (48) | 113.7 | 113.7 | 91.6% | 0.330 |
+| `20261122_002328_reg_2.5e-8` | regulariser 2.5e-8 | 113 (37) | 111.1 | 111.5 | 84.6% | 0.632 |
+| `20261122_015031_grad_100` | grad limit 100 | 118 (48) | 112.0 | 113.8 | 88.8% | 0.454 |
+| `20261122_031819_grad_1000` | grad limit 1000 | 116 (48) | 111.5 | 112.0 | 88.8% | 0.445 |
+| `20261122_044528_tau_mem_50` | tau_mem 50 ms, weight sd 0.9375 | 120 (85) | 115.2 | 117.8 | 88.4% | 0.489 |
+| `20261122_060349_tau_mem_100` | tau_mem 100 ms, weight sd 1.875 | 113 (38) | 109.5 | 108.5 | 86.9% | 0.508 |
+| `20261122_071736_evd_beta_2.4` | EvDownsampling beta 2.4 | 117 (47) | 113.2 | 112.2 | 88.8% | 0.442 |
+| `20261122_085253_evd_beta_0.6` | EvDownsampling beta 0.6 | 116 (47) | 112.0 | 112.2 | 88.3% | 0.451 |
+
+* No single change moves the last-20 mean by clearly more than the seed spread (about 4/143).
+  The two largest gains are tau_mem 50 ms (+4.6) and lr 6e-3 (+4.0); both are still
+  rising at epoch 99 (epochs 60-79 vs 80-99: 115.2 -> 117.8 and 115.7 -> 117.2).
+* A larger learning rate lifts training accuracy past the 88% plateau (92-93%), so the
+  plateau was partly an optimisation limit. lr 1e-2 peaks early and then stays flat.
+* The regulariser trades fit for nothing: 1e-9 fits better (91.6% train) at equal validation,
+  2.5e-8 costs 4 points of training accuracy and 1.7 of validation.
+* The grad limit does not bind. With 100, 200 and 1000 the adjoint limits scale by 10x,
+  but accuracy, activity and the zero fractions of lambda_V (conv1 0.64, conv2 0.54, conv3 0.33,
+  hidden 0.10 at epoch 99) are the same. The zero lambda_V therefore do not come from the clamp.
+* tau_mem 100 ms is worse (-4.7); with tau_mem 50 and 100 ms the convolutional layers fire less
+  (conv3 80 and 74 against 85 spikes per neuron) and an epoch is 10-15% faster.
+* EvDownsampling beta hardly changes the input. Theta grows by beta * |V| * (1 - exp(-dt/tau_theta)),
+  0.24% of beta * |V| per spike, so it only limits pixels that fire in most bins. beta 2.4 lowers
+  the busiest input neuron from 1592 to 1118 spikes per gesture, beta 0.6 leaves it at 1592, and the
+  training cache changes by less than 1% in size. Network activity and accuracy match the base run.
+
+### Stage H confirmation: lr 6e-3 with tau_mem 50 ms against the base, 3 seeds (`configs/confirm_stage_h.json`)
+
+| Seed | Base run | Base last 20 | Base train | Combined run | Combined last 20 | Combined train | Best, combined (epoch) |
+|---|---|---|---|---|---|---|---|
+| 1 | `20261121_121123` | 113.2 | 88.6% | `20261122_112809_combo_seed1` | 117.2 | 91.0% | 122 (61) |
+| 2 | `20261122_153744_base_seed2` | 116.8 | 90.9% | `20261122_125045_combo_seed2` | 115.3 | 92.5% | 118 (72) |
+| 3 | `20261122_170635_base_seed3` | 117.0 | 88.2% | `20261122_141441_combo_seed3` | 123.1 | 91.5% | 125 (78) |
+| Mean (sd) | | 115.7 (2.1), 80.9% | 89.2% | | 118.5 (4.1), 82.9% | 91.7% | |
+
+* The combination is 2.9 points (2.0%) higher on the mean, but the paired per-seed differences
+  (+4.0, -1.5, +6.1) are not significant with 3 seeds (t = 1.3, 2 degrees of freedom).
+* Seed 1 is the weakest base seed, so the single-seed sweep overstated both gains
+  (+4.6 and +4.0 against seed 1, +2.9 for both together across seeds).
+* The combination fits the training set better (91.7% vs 89.2%), epochs are 5% faster
+  (50 vs 52 s), and activity at epoch 99 is the same (hidden 98, conv3 82-84 spikes per neuron).
+* The measured seed spread of the base is sd 2.1 (range 3.8) on the last-20 mean.
+
+## Stage 6: final models and test set (`configs/stage6_train_all.json`)
+
+All 1077 training recordings (no validation), lr 6e-3 with 5-epoch warm-up and cosine, tau_mem 50 ms,
+weight sd 0.9375, 4 s EvDownsampling, grad limit 200, regulariser 5e-9, 100 epochs. The test set
+(264 recordings, subjects 24-29) was evaluated once per run, at epoch 99, fixed before training
+(`evaluate.py --test`, log in `<run>/test.log`).
+
+| Seed | Run | Train, last 20 | Test |
+|---|---|---|---|
+| 1 | `20261122_184405_final_seed1` | 91.2% | 201/264 (76.1%) |
+| 2 | `20261122_200828_final_seed2` | 93.0% | 206/264 (78.0%) |
+| 3 | `20261122_213150_final_seed3` | 91.9% | 208/264 (78.8%) |
+| Mean (sd) | | 92.0% | 205.0 (3.6), **77.7% (1.4)** |
+
+Per class, summed over the 3 seeds (out of 72):
+
+| Class | Correct | Main confusion |
+|---|---|---|
+| Left arm ccw | 69 (96%) | |
+| Right arm cw | 66 (92%) | |
+| Other gestures | 65 (90%) | |
+| Right hand wave | 64 (89%) | |
+| Right arm ccw | 63 (88%) | right hand wave 7 |
+| Left arm cw | 63 (88%) | |
+| Left hand wave | 53 (74%) | left arm cw 16 |
+| Arm roll | 50 (69%) | other 9, hand clapping 6, air drums 5 |
+| Hand clapping | 44 (61%) | arm roll 10, air drums 7, air guitar 5 |
+| Air guitar | 42 (58%) | other 11, air drums 8 |
+| Air drums | 36 (50%) | arm roll 16, hand clapping 8 |
+
+Per subject, summed over the 3 seeds: 24 70.7%, 25 56.1%, 26 82.4%, 27 76.5%, 28 76.4%, 29 87.9%.
+
+* Test accuracy is 5 points below the 3-seed validation mean of the same configuration (82.9%).
+  The validation set has only 143 recordings (standard error about 3%), and test subjects
+  differ in difficulty by 32 points (subject 25 at 56%, subject 29 at 88%).
+* Clockwise and counter-clockwise rotations of the same arm are rarely confused, so the
+  direction of a movement is learned. The errors concentrate on the two-handed, centred
+  gestures (hand clapping, arm roll, air drums, air guitar), which differ mainly in rhythm,
+  and on left hand wave vs left arm cw (same arm, same region).
+
+### Stage A: training data augmentation (`configs/aug_stage_a.json`, lr 6e-3, tau_mem 50 ms, seed 1)
+
+Validation recordings are not augmented. Training accuracy is measured on the augmented
+recordings of each epoch. The augmentation keeps 97-99% of the input spikes.
+
+| Run | Augmentation | Epochs | Best (epoch) | Previous 20 | Last 20 | Train, last 20 | Train loss, last epoch |
+|---|---|---|---|---|---|---|---|
+| `20261122_112809_combo_seed1` | none | 100 | 122 (61) | 117.5 | 117.2 (82.0%) | 91.0% | 0.388 |
+| `20261122_234009_shift_4` | shift +-4 px | 100 | 130 (75) | 127.8 | 127.3 (89.0%) | 76.6% | 0.746 |
+| `20261123_010633_full` | shift +-4 px, zoom 0.8-1.2, rotation +-10 deg | 100 | 131 (74) | 128.6 | 129.7 (90.7%) | 73.0% | 0.826 |
+| `20261123_023530_full_200` | shift +-4 px, zoom 0.8-1.2, rotation +-10 deg | 200 | 136 (100) | 134.2 | 133.7 (93.5%) | 79.5% | 0.655 |
+
+Mean validation in 20-epoch windows of `full_200`: 79.2, 116.2, 124.1, 127.2, 130.3, 133.4,
+134.0, 134.0, 134.2, 133.7.
+
+* Augmentation is by far the largest gain so far: +10.1 (shift only), +12.5 (full) and +16.5
+  (full, 200 epochs) on the last-20 mean, against a seed sd of 2.1 without augmentation.
+* The overfitting is gone: training accuracy on augmented data is now below validation
+  accuracy, where it was 9 points above. The network is no longer limited by memorising the
+  934 training recordings, so it benefits from longer training: `full_200` plateaus at about
+  134/143 from epoch 100 on.
+* Zoom and rotation add 2.4 points over the shift alone at 100 epochs (single seed, within
+  about one seed sd).
+* Activity at the last epoch is unchanged (conv1 49-51, conv2 59-64, conv3 84-87, hidden 97-98
+  spikes per neuron per gesture).
+
+## Stage 6b: final models with augmentation and test set (`configs/stage6b_train_all_aug.json`)
+
+Same as stage 6 plus the `full_200` augmentation (shift +-4 px, zoom 0.8-1.2, rotation +-10 deg)
+and 200 epochs. The test set was evaluated once per run, at epoch 199, fixed before training.
+This is the second evaluation of the test set: every choice behind both final models (stage H,
+stage A) was made on validation only, and the stage 6 test results were not used for any decision.
+
+| Seed | Run | Train (augmented), last 20 | Test |
+|---|---|---|---|
+| 1 | `20261123_075836_final_aug_seed1` | 81.0% | 224/264 (84.8%) |
+| 2 | `20261123_110557_final_aug_seed2` | 80.9% | 224/264 (84.8%) |
+| 3 | `20261123_141007_final_aug_seed3` | 80.3% | 219/264 (83.0%) |
+| Mean (sd) | | 80.7% | 222.3 (2.9), **84.2% (1.1)** |
+
+Per class, summed over the 3 seeds (out of 72), with stage 6 for comparison:
+
+| Class | Correct | Stage 6 | Main confusion |
+|---|---|---|---|
+| Left arm ccw | 72 (100%) | 69 | |
+| Right arm cw | 70 (97%) | 66 | |
+| Right hand wave | 69 (96%) | 64 | |
+| Left hand wave | 69 (96%) | 53 | left arm cw 3 |
+| Right arm ccw | 67 (93%) | 63 | right hand wave 5 |
+| Other gestures | 67 (93%) | 65 | |
+| Arm roll | 66 (92%) | 50 | hand clapping 3 |
+| Left arm cw | 64 (89%) | 63 | left hand wave 5, other 3 |
+| Hand clapping | 42 (58%) | 44 | arm roll 13, air drums 10, air guitar 4 |
+| Air drums | 41 (57%) | 36 | arm roll 13, other 9, hand clapping 6 |
+| Air guitar | 40 (56%) | 42 | other 18, air drums 5, hand clapping 4 |
+
+Per subject, summed over the 3 seeds: 24 81.8%, 25 63.6%, 26 75.2%, 27 88.6%, 28 89.1%, 29 94.5%.
+
+* Augmentation raises test accuracy by 6.5 points (77.7% to 84.2%); every seed gains
+  (+23, +18, +11 recordings over the stage 6 seed with the same number).
+* The gain comes from left hand wave (+16), arm roll (+16) and the arm rotations. Hand
+  clapping, air drums and air guitar stay at 56-58%: they are confused with each other, with arm
+  roll and with "other". These gestures share the same central region and differ mainly in
+  rhythm, which spatial augmentation cannot help with.
+* Test accuracy is 9 points below the single-seed validation of `full_200` (93.5%); in stage 6
+  the gap was 5 points. Validation has 143 recordings from 3 subjects, and subject 25 remains the
+  hardest test subject (64%).
+
+### Stage B: remaining single changes on top of the augmentation (`configs/sweep_stage_b.json`, seed 1, 100 epochs)
+
+Each run changes one setting of `20261123_010633_full` (stage A: shift +-4 px, zoom 0.8-1.2,
+rotation +-10 deg, lr 6e-3, tau_mem 50 ms). Validation is out of 143.
+
+| Run | Change | Best (epoch) | Previous 20 | Last 20 | Train, last 20 | Train loss, last epoch | s/epoch |
+|---|---|---|---|---|---|---|---|
+| `20261123_010633_full` | none | 131 (74) | 128.6 | 129.7 (90.7%) | 73.0% | 0.826 | 55 |
+| `20261123_181447_out_lr_0.4` | output lr x0.4 | 132 (59) | 127.8 | 128.9 (90.1%) | 71.0% | 0.901 | 54 |
+| `20261123_194211_crop_6000` | first 6 s, grad limit 300, regulariser 3e-9 | 132 (76) | 130.4 | 131.0 (91.6%) | 72.2% | 0.895 | 59 |
+| `20261123_211721_conv3_16` | channels 16/16/16 | 132 (68) | 130.4 | 129.8 (90.8%) | 79.1% | 0.676 | 56 |
+| `20261123_224644_evd_tau_theta_105` | EvDownsampling tau_theta 105 ms | 132 (77) | 129.6 | 130.6 (91.3%) | 73.0% | 0.822 | 51 |
+| `20261124_002101_evd_tau_acc_8` | EvDownsampling tau_accumulator 8 ms | 132 (59) | 129.3 | 128.8 (90.0%) | 73.4% | 0.816 | 51 |
+
+* No change moves the last-20 mean by more than 1.3 (-0.9 to +1.3), below the seed sd of 2.1
+  measured without augmentation. The configuration of stage 6b stays the final one.
+* `crop_6000` is ahead in both of the last two 20-epoch windows (130.4 and 131.0 against
+  128.6 and 129.7), but by less than one seed sd. Its busiest input neuron fires 2313 times.
+* `conv3_16` fits the augmented training data better (train 79.1%, loss 0.68) without a
+  validation gain. `[24, 24, 16]` does not fit in memory (see Running).
+* tau_accumulator is almost inert in this encoding: EvDownsampling's neuron multiplies V by
+  `1 - exp(-dt / tau_acc)` every 1 ms step (`event_downsampling_genn.py`, `sim_code`), so V keeps
+  6% of its value per step at 16 ms and 12% at 8 ms. The accumulator thus integrates over about
+  one step, and tau_acc mainly scales V. The 8 ms training cache differs from the 16 ms one by
+  664 bytes out of 505 MB.
+* Activity and adjoint limits at epoch 99 are the same in all runs: conv1 50, conv2 59-62,
+  conv3 83-84 and hidden 96-97 spikes per neuron per gesture; limits 1e-5 to 3e-5.
+
+### Input control: occupancy frames instead of EvDownsampling (`configs/input_control.json`, seed 1, 100 epochs)
+
+Same setup as `20261123_010633_full`, but the input is the plain 32x32 1 ms occupancy
+encoding (one spike per pixel, polarity and 1 ms bin with at least one event), without
+EvDownsampling. It feeds 1.48x as many input spikes (buffer 63.7 M against 43.1 M); the
+busiest input neuron fires 2762 times.
+
+| Run | Input | Best (epoch) | Previous 20 | Last 20 | Train, last 20 | Train loss, last epoch | s/epoch |
+|---|---|---|---|---|---|---|---|
+| `20261123_010633_full` | EvDownsampling | 131 (74) | 128.6 | 129.7 (90.7%) | 73.0% | 0.826 | 55 |
+| `20261124_145544_occupancy_4000` | occupancy | 132 (61) | 130.5 | 130.4 (91.2%) | 72.6% | 0.856 | 54 |
+
+* The two inputs reach the same validation accuracy (+0.7, below one seed sd), so
+  EvDownsampling is not what keeps us below the ~94% of Arfa et al.; the gap must come from
+  the input timing (their count frames), the neuron model or the training.
+* Activity and adjoint limits at epoch 99 match `full` (validation: conv1 42, conv2 53,
+  conv3 76, hidden 92 spikes per neuron per gesture; limits 1.7e-5 to 2.8e-5).
+* The conv1 sign pattern is weaker with occupancy input: 9 of 16 filters have positive OFF
+  and negative ON weight sums (8 at initialisation, 13 in `full`); mean w OFF +0.38 and
+  ON -0.07 against +0.71 and -0.21 in `full`. The pattern is thus tied to the
+  EvDownsampling input, but it does not change accuracy.
+
+### Neuron model of Arfa et al. (`configs/neuron_match.json`, seed 1, 100 epochs)
+
+Same setup as `20261123_010633_full` (tau_mem 50 ms, exponential synapses 5 ms, reset to 0),
+changing the spiking layers towards the snnTorch LIF of Arfa et al. (beta 0.93 per 1 ms, so
+tau_mem about 14 ms, delta synapses, subtract reset). The weight sd of each variant was picked
+from 2-epoch smoke runs whose epoch-0 activity was closest to `full`'s (conv1 15, conv2 16,
+conv3 55, hidden 128 spikes per neuron per gesture): `tau_14_sd_0.26` let the hidden layer
+fall to 21 at epoch 1, and delta synapses with sd 2 or 4 overflowed the hidden ring buffer in
+the first batch.
+
+| Run | Change | Best (epoch) | Previous 20 | Last 20 | Train, last 20 | Train loss, last epoch | s/epoch |
+|---|---|---|---|---|---|---|---|
+| `20261123_010633_full` | none | 131 (74) | 128.6 | 129.7 (90.7%) | 73.0% | 0.826 | 54 |
+| `20261124_164656_subtract_reset` | subtract reset | 128 (49) | 126.8 | 127.0 (88.8%) | 74.6% | 0.811 | 54 |
+| `20261124_181245_tau_14_sd_0.36` | tau_mem 14 ms, sd 0.36 | 134 (43) | 130.7 | 131.2 (91.7%) | 75.5% | 0.795 | 64 |
+| `20261124_195556_delta_14_sd_1` | tau_mem 14 ms, delta synapses, subtract reset, sd 1 | 91 (63) | 79.8 | 86.1 (60.2%, epochs 60-71) | 53.4% | 1.347 | 53 |
+
+* `tau_14_sd_0.36` has the best last-20 mean of all runs so far (+1.5 against `full`, below one
+  seed sd of 2.1) and the best single epoch (134, 93.7%). Subtract reset alone is 2.7 lower.
+* Delta synapses learn far worse with EventProp here and the run crashed at epoch 72 (hidden
+  ring buffer violation: a neuron fired more than the 6242-entry ring holds over consecutive
+  trials). At its last epoch conv1 was almost silent (mean 4 spikes, 10.6% silent neurons)
+  while conv2 and conv3 had neurons near 3000 spikes. Its adjoint limits are about ten times
+  smaller than `full`'s (as are `tau_14`'s, which learned normally).
+* So the neuron model does not explain the gap to Arfa et al. either; only the shorter
+  tau_mem is worth keeping.
+
+### Seed repeats: `full` against tau_mem 14 ms (`configs/seeds_tau_14.json`, 100 epochs)
+
+Seeds change the initial weights, the augmentation draws and GeNN's RNG; the validation
+subjects are fixed. Seed 1 is `20261123_010633_full` and `20261124_181245_tau_14_sd_0.36`.
+
+| Seed | `full`: best (epoch) | `full`: last 20 | `tau_14`: best (epoch) | `tau_14`: last 20 | Difference |
+|---|---|---|---|---|---|
+| 1 | 131 (74) | 129.7 | 134 (43) | 131.2 | +1.5 |
+| 2 (`20261124_212456_full_seed2`, `20261125_001837_tau_14_seed2`) | 131 (74) | 127.5 | 132 (80) | 128.0 | +0.5 |
+| 3 (`20261124_225206_full_seed3`, `20261125_020121_tau_14_seed3`) | 128 (41) | 127.4 | 131 (50) | 125.4 | -2.0 |
+| Mean +- sd | | 128.2 +- 1.3 (89.7%) | | 128.2 +- 2.9 (89.7%) | 0.0 |
+
+* tau_mem 14 ms gives no gain: seed 1's +1.5 was seed noise. tau_14 is also 18% slower
+  (64 against 54 s/epoch), so `full` (tau_mem 50 ms) stays the configuration.
+* With augmentation the validation plateau is 89.7% (128 of 143) over three seeds.
+* `tau_14_crop_6000` (seed 1, 6 s crop) overflowed the hidden ring buffer in the first batch:
+  with tau_mem 14 ms a 6 s trial makes a neuron fire more than `MAX_SPIKES` = 6242 allows.
+
+### Output readout and 6 s crop seed repeats (`configs/readout_crop.json`, 100 epochs)
+
+Both ideas target the classes that differ mainly in rhythm (hand clapping, air drums, air
+guitar). `avg_var` weights the output voltage equally over the trial instead of by
+exp(-t / trial); the 6 s crop shows more cycles of each gesture. Each run is paired with the
+`full` (or `crop_6000`) run of the same seed; only the seed or readout differs.
+
+| Run | Best (epoch) | Last 20 | Reference: last 20 | Difference |
+|---|---|---|---|---|
+| `20261125_063731_avg_var_seed1` | 132 (89) | 130.9 | `full` seed 1: 129.7 | +1.2 |
+| `20261125_094015_avg_var_seed2` | 130 (74) | 125.0 | `full` seed 2: 127.5 | -2.5 |
+| `20261125_080445_crop_6000_seed2` | 124 (78) | 122.5 | `full` seed 2: 127.5 | -5.0 |
+| `20261125_110656_crop_6000_seed3` | 124 (51) | 123.8 | `full` seed 3: 127.4 | -3.6 |
+| `20261125_124126_crop_6000_avg_var` (seed 1) | 127 (52) | 123.0 | `crop_6000` seed 1: 131.0 | -8.0 |
+
+* `avg_var` gives no gain (mean difference -0.7 over two seeds), so the default
+  `avg_var_exp_weight` stays.
+* The 6 s crop is worse: over seeds 1-3 it averages 125.8 +- 4.6 against 128.2 +- 1.3 for the
+  4 s `full` (mean paired difference -2.4). Seed 1's +1.3 was seed noise. The 4 s crop stays.
+* Activity is unchanged (train means over epochs 80-99: conv1 50, conv2 60-62, conv3 84,
+  hidden 97 spikes per neuron and gesture) and no run overflowed the ring buffer.
+
+### Seed ensemble and weight averaging (`ensemble.py`, `full` seeds 1-3, epoch 99)
+
+Validation only (`Experiments/dvs_gesture_ensemble_full_seeds/`). `_swa` averages the weights
+of epochs 80-99 into one network; the ensembles average the softmax outputs of the three
+seeds. The single-run results match those logged during training (129, 127, 128).
+
+| | seed 1 | seed 1 SWA | seed 2 | seed 2 SWA | seed 3 | seed 3 SWA | Ensemble | Ensemble SWA |
+|---|---|---|---|---|---|---|---|---|
+| All (143) | 129 | 131 | 127 | 128 | 128 | 127 | 131 | 131 |
+| Hand clapping (13) | 5 | 5 | 8 | 8 | 7 | 7 | 6 | 6 |
+| Arm roll (13) | 12 | 13 | 9 | 10 | 11 | 10 | 12 | 12 |
+| Air drums (13) | 12 | 12 | 11 | 11 | 10 | 10 | 11 | 11 |
+| Air guitar (13) | 13 | 13 | 13 | 13 | 13 | 13 | 13 | 13 |
+| Other gestures (13) | 10 | 11 | 10 | 10 | 9 | 9 | 11 | 11 |
+| Subject 21 (44) | 41 | 41 | 42 | 42 | 43 | 43 | 42 | 42 |
+| Subject 22 (55) | 50 | 50 | 43 | 44 | 45 | 44 | 47 | 47 |
+| Subject 23 (44) | 38 | 40 | 42 | 42 | 40 | 40 | 42 | 42 |
+
+The other six classes are 11-13 of 13 in every column.
+
+* The ensemble gives 131 against a single-run mean of 128.0 (+2.1 points). SWA gives +0.7
+  recordings on average, which is negligible.
+* Hand clapping is the weakest validation class (5-8 of 13), as on the test set (58%). The
+  ensemble does not fix it, so its errors are systematic rather than seed noise. Arm roll,
+  air drums and other gestures account for most of the remaining errors.
+* Air guitar is 13/13 on validation but 56% on the test set: the validation subjects make it
+  easy, which is part of the 9-point gap between validation and test.
+
+### Count input (`configs/counts.json`)
+
+Training input spikes per count level with 4 levels (4 s crop, `20261125_222837_smoke_counts_4`):
+count >= 1: 85.2 M, >= 2: 30.2 M (35.4%), >= 3: 14.1 M (16.6%), >= 4: 7.4 M (8.7%). So a
+third of the occupancy bins hold more than one event, information that occupancy and
+EvDownsampling discard.
+
+With 4 levels the training model does not fit on the GPU (`cuda runtime error 2: out of
+memory`). EventProp keeps a spike-time ring buffer of batch x neurons x `MAX_SPIKES` float32
+for every population, the input included (`_build_in_hid_neuron_model` in mlGeNN's
+`event_prop_compiler.py`), and 34x34x8 input neurons need 7.4 GB for it, against 1.8 GB for
+34x34x2. The runs therefore use 2 levels (count >= 1 and count >= 2; 3.7 GB).
+
+2 levels (34x34x4 input, `20261125_224253_smoke_counts_2`) do not fit either. The runs
+therefore use batch 16, which halves every ring (4 levels then need about as much memory as
+2 levels at batch 32), with a batch-16 control of the EvDownsampling `full` setup for each
+seed: `b16_seed1`, `counts_4_b16_seed1`, `b16_seed2`, `counts_4_b16_seed2`.
+
+Results (last-20-epoch mean validation correct of 143, 100 epochs):
+
+| Seed | `b16` (EvDownsampling) | `counts_4_b16` | Difference | `full` at batch 32 |
+|---|---|---|---|---|
+| 1 | 124.7 (best 129 @50) | 121.5 (best 124 @70) | -3.2 | 129.7 |
+| 2 | 132.2 (best 133 @75) | 115.0 (best 117 @80) | -17.2 | 127.5 |
+| Mean | 128.5 | 118.3 | -10.2 | 128.6 |
+
+Count input is clearly worse, so the runs keep EvDownsampling. Training accuracy and loss are the
+same as for the controls (76-79% augmented train accuracy at epoch 99), so count input
+generalises worse rather than learning slower. Final activity is the same as for the controls
+(conv1/conv2/conv3/hidden 42/51/71/90 against 40/53/77/94 spikes per neuron per gesture).
+Batch 16 does not change accuracy: -5.0 and +4.7 against `full` at batch 32 for seeds 1 and 2
+(`b16_seed2`, 132.2, is the best single run so far, within the seed spread).
+
+### Recurrent hidden layer (`configs/recurrent.json`)
+
+`recurrent_weight_sd > 0` (`--recurrent-weight-sd`) adds a learned all-to-all Dense
+connection `recurrent` from the hidden layer to itself (256 x 256 = 65,536 weights, against
+25.5k in the feedforward network), with the same synapse as the other spiking layers, as in
+mlGeNN's `examples/event_prop/shd.py`. The EventProp compiler handles it like any other
+connection; it adds no population, so no extra spike-time ring and no extra GPU memory of
+that kind. The runs keep the `full` setup at batch 32, so `full` seeds 1-3 (129.7, 127.5,
+127.4) are their controls. The initial sd is chosen from 2-epoch smoke runs of `rec_0.1`,
+`rec_0.3` and `rec_0.6` (seed 1) whose hidden activity and maximum spikes per neuron stay
+close to `full`'s (epoch 0: 128 mean; trained: 94 mean, 659 max).
+
+Smoke runs (2 epochs, 1 warmup epoch; `20261126_100327_smoke_rec_0.1`, `..._101149_smoke_rec_0.3`,
+`..._101336_smoke_rec_0.6`), hidden spikes per neuron per gesture, train mean / max:
+
+| sd | Epoch 0 | Epoch 1 | Validation epoch 0, 1 |
+|---|---|---|---|
+| 0.1 | 120 / 3478 | 80 / 1754 | 30, 58 |
+| 0.3 | 119 / 3665 | 80 / 1808 | 34, 58 |
+| 0.6 | 119 / 3909 | 76 / 1852 | 31, 49 |
+
+The convolutional layers are the same for all three (epoch 1 train conv1/conv2/conv3 39/49/60),
+so at initialisation the recurrent input is small against the feedforward input, and only the
+hidden maximum grows with sd. `full` seed 1 reached a hidden maximum of 3141 without
+overflowing the ring. The runs use sd 0.3 (`rec_0.3_seed1`, `rec_0.3_seed2`), which leaves room
+for the recurrent weights to grow during training without starting at the largest maximum.
+Epochs take about twice as long as `full`'s at the same epoch (46 s against 19 s at epoch 1).
+
+### Validation folds
+
+The default validation set, subjects 21-23, is balanced (13 recordings of each class, one
+per session and class), but small and easy:
+
+* One recording is 0.7 points; at 90% accuracy the 95% binomial interval is about +-5 points,
+  and seeds differ by 3-5 recordings.
+* Three subjects only, which are easier than the test subjects: `full_200` reaches 93.7% on
+  validation but 84.2% on the test set (stage 6b), and air guitar is 13/13 on validation but
+  56% on the test set.
+* Every earlier choice was made on these 143 recordings, so their accuracy is optimistic.
+
+Fold 2 (subjects 1-3, chosen before any result as the first three subjects, mirroring the
+last three) adds 3 subjects and 153 recordings, so that both folds together hold 6 subjects
+and 296 recordings, about the size of the test set (264). `full_fold2_seed1/2` are its
+controls. From now on an idea is accepted when its mean paired gain over fold 1 (seeds 1, 2)
+and fold 2 (seed 1, and seed 2 when it is close) is at least +2 recordings per fold, i.e.
+about 1.4 points. Fold 2 needs a new encoding cache (the cache key holds the recordings).
+
+Fold 2 controls (`20261126_132732_full_fold2_seed1`, `..._151001_full_fold2_seed2`; training
+on 924 recordings), last-20-epoch mean validation against fold 1:
+
+| Run | Fold 1 (of 143) | Fold 2 (of 153) |
+|---|---|---|
+| `full` seed 1 | 129.7 (90.7%) | 133.7 (87.4%) |
+| `full` seed 2 | 127.5 (89.2%) | 130.2 (85.1%) |
+
+Fold 2 is harder than fold 1 (about 4 points lower), so fold 1 is not unusually hard;
+both stay above the 84.2% test accuracy of `full_200`. Validation hidden activity is
+higher on fold 2 (114-120 against 94 spikes per neuron at epoch 99, train 97 on both),
+so subjects 1-3 differ from the training subjects more than 21-23 do.
+
+### Recurrent hidden layer: results
+
+Last-20-epoch mean validation (fold 1, of 143), paired with `full` of the same seed:
+
+| Seed | `full` | `rec_0.3` | Gain | Final train (of 934) |
+|---|---|---|---|---|
+| 1 | 129.7 | 126.8 | -2.9 | 688 -> 732 |
+| 2 | 127.5 | 127.2 | -0.3 | 707 -> 733 |
+| Mean | | | **-1.6** | |
+
+The recurrent connection fits the training set better (+35 train recordings) but validates
+worse, so it is rejected (the rule needs +2). After epoch 2 its hidden activity is the same as
+`full`'s (97 mean per neuron); only the epoch-0 maximum grows (seed 1: 3846 against 2304).
+
+`rec_0.3_fold2_seed1` crashed in epoch 0 (batch 17) with a hidden ring buffer violation in
+neuron 105. The EventProp ring of each neuron holds the spikes of the trial being read
+backwards and of the trial being written (`event_prop_compiler.py`, `neuron_reset` and
+`neuron_reset_strict_check`), so two consecutive trials of one batch slot must not exceed
+`MAX_SPIKES` (6242) together; here the previous trial had 3700 spikes (offsets 4198 -> 1656)
+and the current one 2542 by t = 3975 ms. The run was not repeated, since fold 1 already
+rejects the idea: with fold 1 at -1.6, fold 2 would need a gain of +5.6 to reach a mean of +2.
+
+### Supervisor meeting of 26 Nov: analyses
+
+* `spikes.csv` of new runs also holds the sd and the 5th, 50th and 95th percentile across
+  neurons of each neuron's mean spike count (`activity.py`); older runs have the mean, the
+  maximum and the silent fraction only. `activity_over_training.py` recomputes all of them
+  for an older run from its checkpoints (validation recordings, no augmentation).
+* `weight_change.py` measures, per layer and epoch, how far the weights moved from their
+  initial values (it replaces the single correlation numbers quoted earlier).
+* `conv1_similarity.py` extends the conv1 comparison to several seeds, with two baselines:
+  our seeds against each other, and random Gaussian banks (the initialisation) against
+  theirs. The one-to-one matching alone makes the chance score positive.
+* Regulariser ablation (`configs/regulariser.json`, `full` settings, fold 1): the
+  `SpikeCount` strength is 5e-9 below and above a target of 100 spikes per neuron per 4 s
+  trial on every spiking layer. `reg_off` sets it to 0, `reg_weak` to 5e-10, on seeds 1
+  and 2 (controls: `full` seeds 1 and 2, 129.7 and 127.5). `smoke_reg_off` (2 epochs)
+  checks first that the activity neither dies nor overflows the spike ring.
+
+#### Weight change from the initial values (`full` seeds 1-3, epoch 99)
+
+| Layer | Relative change | Correlation with initial | sd (initial 0.94) |
+|---|---|---|---|
+| conv1 | 0.74-0.78 | 0.85 | 1.24 |
+| conv2 | 0.55-0.59 | 0.88 | 1.09-1.12 |
+| conv3 | 0.38-0.43 | 0.92-0.94 | 0.99-1.03 |
+| hidden | 0.33-0.34 | 0.94 | 0.93 |
+| output | 0.56 | 0.87 | 1.11 |
+
+Every layer learns, and conv1 most (its weights grow by a third); the dense hidden layer
+moves least and keeps its initial sd, so it stays close to its random initialisation. The
+three seeds agree closely. The size of one epoch's update falls from about 1e-2 (epochs 5-60)
+to below 1e-4 after epoch 90 with the cosine learning-rate schedule, which is why weights,
+activity and accuracy are flat at the end of training (`dvs_gesture_weight_change_full`).
+
+#### Activity across neurons over training (`full` seed 1, validation, from checkpoints)
+
+`activity_over_training.py` reproduces the counts logged during training exactly (epoch 99:
+41.9 / 51.7 / 78.1 / 94.3 spikes per neuron per trial). Mean +- sd across neurons:
+
+| Epoch | conv1 | conv2 | conv3 | hidden |
+|---|---|---|---|---|
+| initial | 12 +- 18 | 12 +- 19 | 48 +- 48 | 117 +- 108 |
+| 2 | 29 +- 33 | 47 +- 47 | 45 +- 39 | 85 +- 46 |
+| 5 | 41 +- 43 | 46 +- 45 | 65 +- 43 | 91 +- 26 |
+| 15 | 41 +- 43 | 46 +- 43 | 67 +- 36 | 83 +- 16 |
+| 99 | 42 +- 42 | 52 +- 44 | 78 +- 31 | 94 +- 15 |
+
+The convolutional layers keep a broad distribution (conv1: sd equal to the mean, 5% of
+neurons silent, 5th-95th percentile 0-135), but within 15 epochs the hidden neurons are
+squeezed from 2-340 to 61-112 spikes (epoch 99: 75-124, sd 15), i.e. every hidden neuron
+fires close to the `SpikeCount` target of 100. This supports Thomas's concern that the
+regulariser dominates the hidden layer (`dvs_gesture_activity_full_seed1`).
+
+#### conv1 against Arfa et al. (`dvs_gesture_conv1_similarity`, raw cosine)
+
+Our filters match theirs at chance level: mean matched cosine 0.19-0.26 for the six runs
+against 0.20 +- 0.02 for random Gaussian banks (95th percentile 0.235). Two of six runs are
+slightly above that percentile. Our runs from different seeds match each other far better
+(final_aug seeds 0.58-0.61, `full` seeds 0.41-0.42, against 0.22 by chance), so training
+converges to a consistent kind of filter that differs from theirs. Our filters share a sign
+per polarity (OFF mostly positive, ON mostly negative), which alone raises their mutual
+cosine; `conv1_similarity.py` therefore also reports the spatial pattern with the mean per
+filter and polarity removed. Runs with the same seed (final_aug vs `full`) start from the
+same weights and stay close (0.92), so they are excluded from the seed-vs-seed baseline.
+
+#### Regulariser off: smoke run (`20261126_170405_smoke_reg_off`, 2 epochs)
+
+Without `SpikeCount`, the hidden layer fires less after one epoch (validation 33 against 108
+spikes per neuron with the regulariser, train 70 against 128) and the adjoint limits are
+about 10x smaller (less backward drive), but learning starts faster (validation 43 and 70
+after epochs 0 and 1, against 12 and 35 for `full`). Nothing overflowed.
+
+#### conv1 similarity with baselines (`dvs_gesture_conv1_similarity_v2`)
+
+Mean weight per polarity in units of the bank's sd: theirs OFF +0.32, ON +0.13; ours OFF
++0.41 to +0.57, ON -0.02 to -0.41; initial about 0. Both networks use the Tonic polarity as
+the channel index, so the channels correspond. Our training makes OFF events excitatory and
+ON events weakly inhibitory, whereas both are excitatory in theirs.
+
+| Mean matched cosine | Raw weights | Spatial pattern (mean per filter and polarity removed) |
+|---|---|---|
+| Ours vs theirs (6 runs) | 0.224 (0.19-0.26) | 0.200 (0.16-0.22) |
+| Random bank vs theirs (chance, 95th percentile) | 0.201 (0.235) | 0.211 (0.244) |
+| Ours vs ours, different seeds (12 pairs) | 0.486 (0.41-0.61) | 0.416 (0.34-0.53) |
+| Random vs random (chance, 95th percentile) | 0.218 (0.247) | 0.223 (0.251) |
+| Ours vs ours, same seed (final_aug vs `full`) | 0.920 | 0.928 |
+
+* The slight raw similarity of `full` seeds 1 and 2 to theirs (0.245 and 0.260) comes from
+  the shared positive OFF mean and disappears in the spatial pattern; there every run is at
+  or below chance (two runs below, 0.16, probably because smooth filters offer fewer
+  coincidental matches than white noise).
+* Our runs from different seeds share spatial structure far above chance (all 12 pairs above
+  the 95th percentile), more so after 200 epochs on all training subjects (final_aug,
+  0.52-0.53) than after 100 epochs (`full`, 0.34). Training thus converges to a consistent
+  set of conv1 features that is unrelated to the surrogate-gradient model's.
+* Each run stays close to its own initial weights (`full` seed 1 vs its initial bank:
+  0.90 spatial; after 200 epochs 0.69), consistent with a correlation of 0.85 with the
+  initial weights.
+* Different encodings (EvDownsampling vs 1 ms frames), neuron models and training rules may
+  explain the difference; chance-level similarity says nothing about which filters are better.
+
+#### Regulariser ablation: results (`configs/regulariser.json`, fold 1, 100 epochs)
+
+| Run | Strength | Mean val. correct, last 20 epochs (of 143) | Change vs `full` |
+|---|---|---|---|
+| `full` seed 1 | 5e-9 | 129.7 (90.7%) | |
+| `reg_weak_seed1` | 5e-10 | 126.5 (88.5%) | -3.2 |
+| `reg_off_seed1` | 0 | 120.0 (83.9%) | -9.7 |
+| `full` seed 2 | 5e-9 | 127.5 (89.1%) | |
+| `reg_weak_seed2` | 5e-10 | 128.4 (89.8%) | +0.9 |
+| `reg_off_seed2` | 0 | 131.2 (91.7%) | +3.7 |
+
+Validation spikes per neuron per trial at epoch 99 (mean +- sd across neurons):
+
+| Run | conv1 | conv2 | conv3 | hidden (5th-95th percentile) |
+|---|---|---|---|---|
+| `full` seeds 1-2 | 42 | 52 | 78 | 94 |
+| `reg_weak` seeds 1-2 | 42 +- 42 | 51-52 +- 43 | 74-75 +- 31 | 97-98 +- 20-22 (72-140) |
+| `reg_off` seeds 1-2 | 13-16 +- 29-35 | 8-10 +- 16-24 | 14-18 +- 21-38 | 96-100 +- 96 (1-307) |
+
+* Neither change helps on average (off -3.0, weak -1.2), and the two seeds disagree by up to
+  13 recordings, so 2 seeds cannot resolve differences of a few recordings.
+* A tenth of the strength gives the same activity as `full`, so 5e-10 is already enough to
+  set the rates. Without the regulariser the conv layers fire 3-5x less and the hidden mean
+  stays near 100 by itself, but with a very broad spread (sd equal to the mean).
+* The hidden layer is therefore not held near 100 against its will: its mean ends there
+  anyway. What the regulariser does is narrow the spread and keep the conv layers active.
+
+#### Regulariser target 200 and 400 (`configs/reg_target.json`)
+
+Jamie suggested the target of 100 spikes per trial (25 Hz) may be too low for DVS Gesture.
+At batch 32 a target of 400 overflows the hidden spike ring in epoch 0 (neuron 136, smoke
+run `20261126_222701_smoke_target_400`); even `full` reaches 3141 spikes in one trial in
+epoch 1, half of `MAX_SPIKES`, and doubling the ring at batch 32 does not fit on the GPU.
+Target 200 runs at batch 32 against `full`. The 400 runs, if needed, use batch 16 with
+`--max-spikes 12484` (the same memory), against `b16_seed1` and `b16_seed2` (124.7 and 132.2).
+
+Results (fold 1, 100 epochs, batch 32):
+
+| Run | Last-20 val. (of 143) | Change vs `full` | Final train |
+|---|---|---|---|
+| `target_200_seed1` | 125.0 (87.4%) | -4.7 (-3.3 points) | 654/934 (70.0%) |
+| `target_200_seed2` | 105.3 (73.6%) | -22.2 (-15.5 points) | 594/934 (63.6%) |
+
+Every layer fires about twice as much as in `full` (validation, epoch 99: 84 / 97 / 157 /
+188 spikes per neuron per trial; hidden sd 29-31), and training accuracy drops as well, so
+the higher target makes the task harder to learn rather than overfit. The largest hidden
+count in one training trial was 3668 (epoch 1), close to the ring limit. Target 400 was not
+run.
+
+## Stage 6c: three more final models and a seed ensemble (`configs/final_test.json`)
+
+Jamie asked for the current best model on the full training set and the test set. Stage 6b
+settings, unchanged, with seeds 4-6. The ensemble (mean softmax over seeds) is the only change
+that helped on validation (+2.1 points, `full` seeds 1-3). Fixed before training, all at epoch
+199 and without SWA: seeds 4-6 alone, the ensemble of seeds 4-6, and the ensemble of seeds 1-6
+(`ensemble.py --test`).
+
+| Model | Test (of 264) |
+|---|---|
+| seed 4 (`20261127_093713_final_aug_seed4`) | 222 (84.1%) |
+| seed 5 (`20261127_124148_final_aug_seed5`) | 224 (84.8%) |
+| seed 6 (`20261127_154848_final_aug_seed6`) | 216 (81.8%) |
+| Seeds 4-6, mean (sd) | 220.7 (4.2), 83.6% (1.6) |
+| Seeds 1-6, mean (sd) | 221.5 (3.3), 83.9% (1.3) |
+| Ensemble of seeds 4-6 | 228 (86.4%) |
+| Ensemble of seeds 1-6 | **233 (88.3%)** |
+
+Logs: `Experiments/test_ensemble_seeds4-6.log`, `test_ensemble_seeds1-6.log`. Seeds 1-3
+reproduce their stage 6b results (224, 224, 219). This is the third evaluation of the test
+set with these settings (stage 6, 6b, 6c).
+
+* The new seeds confirm stage 6b: a single model gets 83.9% +- 1.3 over 6 seeds.
+* The ensemble adds 2.8 points with 3 models and 4.4 with 6, more than on validation (+2.1).
+* Hand clapping, air drums and air guitar stay the weakest classes in the 6-seed ensemble
+  (18, 16, 13 of 24), and subject 25 the hardest subject (15 of 22).

@@ -1,0 +1,7 @@
+{
+  "base": "base.json",
+  "runs": {
+    "fold2_seed1": {"val_subjects": [1, 2, 3], "seed": 1},
+    "fold2_seed2": {"val_subjects": [1, 2, 3], "seed": 2}
+  }
+}

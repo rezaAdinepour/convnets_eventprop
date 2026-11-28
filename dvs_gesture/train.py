@@ -11,7 +11,6 @@ from ml_genn.callbacks import (Callback, Checkpoint, OptimiserParamSchedule, Spi
 from ml_genn.serialisers import Numpy
 from ml_genn.utils.data import calc_max_spikes
 
-from activity import FIELDS as ACTIVITY_FIELDS, activity_stats
 from data import (BETA, COUNT_LEVELS, ENCODINGS, TAU_ACCUMULATOR_MS, TAU_THETA_MS,
                   VALIDATION_SUBJECTS, augment_spikes, augmentation_growth, count_level_spikes,
                   encode_recordings, input_channels, load_dataset, max_spikes_per_neuron,
@@ -23,6 +22,19 @@ from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, INIT_D
                    delay_connections)
 
 LR_SCHEDULES = ("constant", "cosine")
+ACTIVITY_FIELDS = ["epoch", "split", "layer", "mean_per_neuron", "max_per_neuron",
+                   "silent_fraction", "sd_across_neurons", "p5_per_neuron", "p50_per_neuron",
+                   "p95_per_neuron"]
+
+
+def activity_stats(counts):
+    counts = np.asarray(counts)  # (recordings, neurons)
+    per_neuron = counts.mean(axis=0)
+    p5, p50, p95 = np.percentile(per_neuron, (5, 50, 95))
+    return dict(mean_per_neuron=per_neuron.mean(), max_per_neuron=int(counts.max()),
+                silent_fraction=np.mean(counts.sum(axis=0) == 0),
+                sd_across_neurons=per_neuron.std(), p5_per_neuron=p5, p50_per_neuron=p50,
+                p95_per_neuron=p95)
 
 
 def load_config(path, run=None):
@@ -316,7 +328,9 @@ def main():
         raise ValueError(f"An input neuron fires {peak_input} times; "
                          f"--max-spikes {args.max_spikes} must be at least {2 * peak_input + 2}")
 
-    args.run_dir.mkdir(parents=True)
+    if (args.run_dir / "metrics.csv").exists():
+        parser.error(f"{args.run_dir} already holds a run")
+    args.run_dir.mkdir(parents=True, exist_ok=True)
     os.chdir(args.run_dir)
 
     Path("run_config.json").write_text(json.dumps(dict(

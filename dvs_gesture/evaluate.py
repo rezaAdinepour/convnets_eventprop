@@ -1,3 +1,7 @@
+"""Accuracy of one run: validation at its best epoch, or the test set at its last epoch.
+
+    python evaluate.py RUN_DIR [--test]
+"""
 import argparse
 import csv
 import json
@@ -9,10 +13,12 @@ from ml_genn.serialisers import Numpy
 from ml_genn.utils.data import calc_max_spikes
 from tonic.datasets import DVSGesture
 
-from data import (COUNT_LEVELS, EVDOWNSAMPLING_PARAMS, NUM_CLASSES, VALIDATION_SUBJECTS,
-                  encode_recordings, input_channels, load_dataset, split_train_validation)
+from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, NUM_CLASSES,
+                  VALIDATION_SUBJECTS, encode_recordings, input_channels, load_dataset,
+                  split_train_validation)
 from model import (BATCH_SIZE, CHANNELS, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS, build_network,
                    compile_for_inference, delay_connections)
+from plots import train_dir
 
 
 def best_epoch(run_dir):
@@ -25,12 +31,12 @@ def best_epoch(run_dir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("data_root", type=Path)
     parser.add_argument("run_dir", type=Path)
+    parser.add_argument("--data", type=Path, default=DATA_DIR)
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
 
-    run_dir = args.run_dir.resolve()
+    run_dir = train_dir(args.run_dir)
     config = json.loads((run_dir / "run_config.json").read_text())
     if config.get("train_all"):
         if not args.test:
@@ -40,10 +46,10 @@ def main():
         epoch, logged_correct = best_epoch(run_dir)
 
     if args.test:
-        dataset = load_dataset(args.data_root.resolve(), train=False)
+        dataset = load_dataset(args.data.resolve(), train=False)
         indices = list(range(len(dataset)))
     else:
-        dataset = load_dataset(args.data_root.resolve(), train=True)
+        dataset = load_dataset(args.data.resolve(), train=True)
         _, indices = split_train_validation(
             dataset, config.get("val_subjects", VALIDATION_SUBJECTS))
     x, y, lengths = encode_recordings(dataset, indices, config["encoding"],
