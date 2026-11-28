@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.ticker import MaxNLocator
 from scipy.optimize import linear_sum_assignment
 
 PAPER = "Arfa et al."
@@ -90,6 +91,7 @@ def plot_training(run_dir, output):
     loss.set_ylabel("Train loss")
     for ax in (acc, loss):
         ax.set_xlabel("Epoch")
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     fig.tight_layout()
     fig.savefig(output, dpi=200)
     plt.close(fig)
@@ -119,6 +121,7 @@ def plot_activity(runs, output, trial_ms=4000.0, title="", reg_target=None, spli
             ax.axhline(reg_target * to_hz, color="black", linestyle=":", linewidth=1)
         ax.set_title(layer_title(layer))
         ax.set_xlabel("Epoch")
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
         ax.set_ylim(bottom=0)
     axes[0, 0].set_ylabel("Spikes/s per neuron")
 
@@ -171,6 +174,7 @@ def plot_weight_change(rows, output):
     for ax, title in zip(axes, titles):
         ax.set_title(title)
         ax.set_xlabel("Epoch")
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     axes[-1].set_yscale("log")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False)
