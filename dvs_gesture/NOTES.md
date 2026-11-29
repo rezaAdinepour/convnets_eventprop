@@ -1055,3 +1055,23 @@ First checks (29 Nov):
 * Whole-recording EvDownsampling cache: training 16 min to encode; random windows with
   stretch 0.8-1.25 raise the busiest input neuron from 1592 to 1991 spikes and the input buffer
   by 1%.
+
+Temporal windows (`configs/temporal.json`, last-20-epoch mean validation correct of 143):
+
+| Seed | `full` | `window` | `window_stretch` | Train acc. `full` / `window` / `window_stretch` |
+|---|---|---|---|---|
+| 1 | 129.7 | 129.9 (+0.2) | 130.3 (+0.6) | 73.0 / 72.5 / 72.3% |
+| 2 | 127.5 | 128.1 (+0.6) | 129.1 (+1.6) | 75.0 / 74.1 / 74.1% |
+| Mean | 128.6 | 129.0 (+0.4) | 129.7 (+1.1) | |
+
+Both are positive on both seeds but below the +2 acceptance bar and within the seed spread
+(sd of the last 20 epochs 0.4-1.1). Validation here is the first 4 s only; the multi-window
+evaluation is the fairer test for models trained on random windows.
+
+`tau_hetero_learn_seed1` at batch 32 stopped in the second batch of epoch 0 with a ring buffer
+violation in `hidden` (more than 6242 spikes in two trials). Hidden neurons with tau 10 ms fire
+about 5x faster than at 50 ms (dv/dt = (Isyn - v) / tau), and `full` already reaches 3141 spikes
+in a trial for its busiest hidden neuron at 50 ms (epoch 1). `tau.json` therefore runs at batch 16
+with `max_spikes` 8000: a neuron fires at most once per 1 ms step, so two 3999 ms trials can never
+exceed it, and the rings take 64% of the memory of batch 32. Controls: `b16_seed1` and
+`b16_seed2` (124.7 and 132.2).
