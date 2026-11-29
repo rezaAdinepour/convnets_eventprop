@@ -74,7 +74,7 @@ are trained one after another.
 | `folds.json` | Validation subjects 1-3 instead of 21-23 |
 | `regulariser.json` | Spike-count regulariser off or 10x weaker |
 | `reg_target.json` | Regulariser target 200 or 400 spikes per trial |
-| `tau.json` | Own tau_mem per neuron in conv3 and hidden: heterogeneous fixed, heterogeneous learned, or learned from 50 ms |
+| `tau.json` | Own tau_mem per neuron in the hidden layer: heterogeneous fixed, heterogeneous learned, or learned from 50 ms |
 | `temporal.json` | Random 4 s windows of the whole recording, optionally time-stretched 0.8-1.25x |
 
 A new experiment is a new file, for example `configs/my_test.json`:

@@ -1044,3 +1044,14 @@ Runs:
   `evaluate.py --windows 3` averages the softmax of up to three windows per recording.
 
 Acceptance as before: paired against `full` (seeds 1 and 2), at least +2 recordings per fold.
+
+First checks (29 Nov):
+
+* `evaluate.py --windows 3` on `full` seed 1 (validation, epoch 99): first window 129/143 (equal
+  to the logged value), mean of up to 3 windows (2.64 per recording) 130/143. A model trained on
+  the first 4 s only gains one recording.
+* `tau.json` with conv3 and hidden at batch 32 ran out of GPU memory when GeNN allocated the
+  model (`cuda runtime error 2`); the runs now learn tau in `hidden` only.
+* Whole-recording EvDownsampling cache: training 16 min to encode; random windows with
+  stretch 0.8-1.25 raise the busiest input neuron from 1592 to 1991 spikes and the input buffer
+  by 1%.
