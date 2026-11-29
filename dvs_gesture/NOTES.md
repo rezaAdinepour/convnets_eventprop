@@ -1075,3 +1075,23 @@ in a trial for its busiest hidden neuron at 50 ms (epoch 1). `tau.json` therefor
 with `max_spikes` 8000: a neuron fires at most once per 1 ms step, so two 3999 ms trials can never
 exceed it, and the rings take 64% of the memory of batch 32. Controls: `b16_seed1` and
 `b16_seed2` (124.7 and 132.2).
+
+Multi-window evaluation at fixed epochs (80, 85, 90, 95, 99; mean validation correct of 143;
+`evaluate.py --epoch E --windows 3 --stride-ms 1000`, 2.64 windows per recording):
+
+| Seed | Run | First 4 s | 3 windows | 3 windows - first |
+|---|---|---|---|---|
+| 1 | `full` | 129.6 | 129.8 | +0.2 |
+| 1 | `window` | 130.0 | 126.6 | -3.4 |
+| 1 | `window_stretch` | 130.6 | 127.2 | -3.4 |
+| 2 | `full` | 127.6 | 129.2 | +1.6 |
+| 2 | `window` | 128.2 | 128.6 | +0.4 |
+| 2 | `window_stretch` | 129.4 | 130.4 | +1.0 |
+| Mean | `full` | 128.6 | 129.5 | +0.9 |
+| Mean | `window` | 129.1 | 127.6 | -1.5 |
+| Mean | `window_stretch` | 130.0 | 128.8 | -1.2 |
+
+Random windows do not make later windows more useful; for seed 1 they make the 3-window vote
+worse. On the first 4 s `window_stretch` gains +1.4 (+1.0 and +1.8), below the +2 bar. Neither
+is adopted; `window_stretch` stays a candidate for combination. The 3-window vote gives `full`
++0.9 for free, also below the bar.
