@@ -76,6 +76,7 @@ are trained one after another.
 | `reg_target.json` | Regulariser target 200 or 400 spikes per trial |
 | `tau.json` | Own tau_mem per neuron in the hidden layer: heterogeneous fixed, heterogeneous learned, or learned from 50 ms (batch 16) |
 | `temporal.json` | Random 4 s windows of the whole recording, optionally time-stretched 0.8-1.25x |
+| `width.json` | Wider conv layers, 24/24/16 or 32/32/16 channels (batch 16) |
 
 A new experiment is a new file, for example `configs/my_test.json`:
 

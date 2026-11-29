@@ -1095,3 +1095,28 @@ Random windows do not make later windows more useful; for seed 1 they make the 3
 worse. On the first 4 s `window_stretch` gains +1.4 (+1.0 and +1.8), below the +2 bar. Neither
 is adopted; `window_stretch` stays a candidate for combination. The 3-window vote gives `full`
 +0.9 for free, also below the bar.
+
+Per-neuron tau_mem in `hidden` (`configs/tau.json`, batch 16, `max_spikes` 8000, last-20-epoch
+mean validation correct of 143):
+
+| Seed | `b16` control | `tau_hetero_fixed` | `tau_hetero_learn` | `tau_homo_learn` |
+|---|---|---|---|---|
+| 1 | 124.7 | 126.5 (+1.8) | 125.4 (+0.7) | 123.2 (-1.5) |
+| 2 | 132.2 | 128.8 (-3.4) | 128.1 (-4.1) | 131.6 (-0.6) |
+| Mean | 128.5 | 127.7 (-0.8) | 126.8 (-1.7) | 127.4 (-1.1) |
+
+* No variant helps. Train accuracy (77-79%) and final activity (conv1/conv2/conv3/hidden
+  47/60/82/96 spikes per neuron per gesture) equal the controls.
+* Learned tau hardly moves. Heterogeneous: mean 62.9 -> 65.2 ms, 5th percentile 12 -> 14 ms,
+  95th percentile unchanged (162-172 ms). Homogeneous: 50 -> 52.9 ms, sd 1.3-1.5 ms. With Adam
+  at 0.05 ms per step, 5900 steps could move tau by about 150 ms if the gradient sign were
+  consistent, so the tau gradients are mostly noise across batches. No neuron reached the clamp.
+* Fixed heterogeneity (log-uniform 10-200 ms) costs nothing and gains nothing, so the rhythm
+  gestures are not limited by a single membrane time scale in `hidden`.
+
+Next: width (`configs/width.json`). The model underfits (augmented train accuracy 73-79%) and a
+seed ensemble adds 4.4 test points, so single models are capacity- or variance-limited. 16/16/16
+fitted the training data better without a validation gain; 24/24/16 did not fit in memory at
+batch 32. At batch 16 with `max_spikes` 8000, 32/32/16 needs about 12% more ring memory than
+`full` at batch 32 and 24/24/16 about 11% less. Weights keep sd 0.9375, so wider fan-in starts
+with more input current; the regulariser sets the rates.
