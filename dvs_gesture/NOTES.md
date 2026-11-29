@@ -1120,3 +1120,7 @@ fitted the training data better without a validation gain; 24/24/16 did not fit 
 batch 32. At batch 16 with `max_spikes` 8000, 32/32/16 needs about 12% more ring memory than
 `full` at batch 32 and 24/24/16 about 11% less. Weights keep sd 0.9375, so wider fan-in starts
 with more input current; the regulariser sets the rates.
+
+32/32/16 at batch 16 with `max_spikes` 8000 ran out of GPU memory when GeNN allocated the model
+(`20261129_201704_width_32_seed1`). It now uses `max_spikes` 6242 (13% less ring memory than
+`full` at batch 32); 24/24/16 keeps 8000.

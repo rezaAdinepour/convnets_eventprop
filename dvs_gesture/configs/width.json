@@ -3,9 +3,9 @@
   "batch_size": 16,
   "max_spikes": 8000,
   "runs": {
-    "width_32_seed1": {"channels": [32, 32, 16], "seed": 1},
     "width_24_seed1": {"channels": [24, 24, 16], "seed": 1},
-    "width_32_seed2": {"channels": [32, 32, 16], "seed": 2},
-    "width_24_seed2": {"channels": [24, 24, 16], "seed": 2}
+    "width_32_seed1": {"channels": [32, 32, 16], "max_spikes": 6242, "seed": 1},
+    "width_24_seed2": {"channels": [24, 24, 16], "seed": 2},
+    "width_32_seed2": {"channels": [32, 32, 16], "max_spikes": 6242, "seed": 2}
   }
 }
