@@ -111,7 +111,7 @@ def compile_for_training(network, example_timesteps, grad_limit=GRAD_LIMIT,
                          reg_strength=REG_STRENGTH, reg_target=REG_TARGET, seed=SEED,
                          delay_learning_rate=DELAY_LEARNING_RATE,
                          learning_rate=LEARNING_RATE, output_lr_factor=1.0,
-                         batch_size=BATCH_SIZE, max_spikes=MAX_SPIKES):
+                         batch_size=BATCH_SIZE, max_spikes=MAX_SPIKES, tau_pops=(), tau_lr=0.0):
     regulariser = SpikeCount(strength=reg_strength, target=reg_target)
     compiler = EventPropCompiler(
         example_timesteps=example_timesteps,
@@ -125,6 +125,9 @@ def compile_for_training(network, example_timesteps, grad_limit=GRAD_LIMIT,
         optimisers[output] = {"weight": Adam(alpha=learning_rate * output_lr_factor)}
     for connection in delay_connections(network):
         optimisers.setdefault(connection, {})["delay"] = Adam(alpha=delay_learning_rate)
+    # per-neuron tau_mem; lr 0 keeps it fixed but still checkpointed
+    for pop in tau_pops:
+        optimisers[pop] = {"tau_mem": Adam(alpha=tau_lr)}
     return compiler.compile(network, name="dvs_gesture_train", optimisers=optimisers,
                             regularisers={"all_hidden_populations": regulariser})
 

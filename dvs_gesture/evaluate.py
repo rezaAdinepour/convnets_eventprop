@@ -1,6 +1,9 @@
 """Accuracy of one run: validation at its best epoch, or the test set at its last epoch.
 
-    python evaluate.py RUN_DIR [--test]
+    python evaluate.py RUN_DIR [--test] [--windows 3 --stride-ms 1000]
+
+With --windows, each recording is scored on up to that many windows (starting every
+--stride-ms) and their softmax outputs are averaged.
 """
 import argparse
 import csv
@@ -14,18 +17,26 @@ from ml_genn.utils.data import calc_max_spikes
 from tonic.datasets import DVSGesture
 
 from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, NUM_CLASSES,
-                  VALIDATION_SUBJECTS, encode_recordings, input_channels, load_dataset,
-                  split_train_validation)
+                  VALIDATION_SUBJECTS, crop_window, encode_recordings, input_channels,
+                  load_dataset, split_train_validation, window_starts)
 from model import (BATCH_SIZE, CHANNELS, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS, build_network,
                    compile_for_inference, delay_connections)
 from plots import train_dir
 
 
-def best_epoch(run_dir):
+def read_metrics(run_dir):
     with open(run_dir / "metrics.csv") as f:
-        rows = list(csv.DictReader(f))
+        return list(csv.DictReader(f))
+
+
+def best_epoch(rows):
     best = max(rows, key=lambda row: (int(row["val_correct"]), -int(row["epoch"])))
-    return int(best["epoch"]), int(best["val_correct"])
+    return int(best["epoch"])
+
+
+def softmax(readout):
+    e = np.exp(readout - readout.max(axis=1, keepdims=True))
+    return e / e.sum(axis=1, keepdims=True)
 
 
 def main():
@@ -34,16 +45,28 @@ def main():
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--data", type=Path, default=DATA_DIR)
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--epoch", type=int, default=None,
+                        help="default: best validation epoch, or the last one with --test")
+    parser.add_argument("--windows", type=int, default=1)
+    parser.add_argument("--stride-ms", type=float, default=1000.0)
     args = parser.parse_args()
 
     run_dir = train_dir(args.run_dir)
     config = json.loads((run_dir / "run_config.json").read_text())
-    if config.get("train_all"):
-        if not args.test:
-            parser.error("This run trained on the validation subjects; use --test")
+    rows = read_metrics(run_dir)
+    if config.get("train_all") and not args.test:
+        parser.error("This run trained on the validation subjects; use --test")
+    if args.epoch is not None:
+        epoch = args.epoch
+    elif args.test:
         epoch = config["epochs"] - 1
     else:
-        epoch, logged_correct = best_epoch(run_dir)
+        epoch = best_epoch(rows)
+
+    window = config.get("aug_window_ms") or config.get("crop_ms")
+    whole = args.windows > 1 or config.get("aug_window_ms") is not None
+    if whole and window is None:
+        parser.error("--windows needs a run trained on cropped recordings or windows")
 
     if args.test:
         dataset = load_dataset(args.data.resolve(), train=False)
@@ -55,12 +78,21 @@ def main():
     x, y, lengths = encode_recordings(dataset, indices, config["encoding"],
                                       trial_ms=config.get("trial_ms"),
                                       cache_dir=config.get("cache_dir"),
-                                      crop_ms=config.get("crop_ms"),
+                                      crop_ms=None if whole else config.get("crop_ms"),
                                       evd_params=config.get("evd_params", EVDOWNSAMPLING_PARAMS),
                                       count_levels=config.get("count_levels", COUNT_LEVELS))
 
     timesteps = config["example_timesteps"]
-    if lengths.max() > timesteps:
+    owner = np.arange(len(x))
+    first = owner
+    if whole:
+        starts = [window_starts(n, window, args.stride_ms, args.windows) for n in lengths]
+        counts = [len(s) for s in starts]
+        owner = np.repeat(np.arange(len(x)), counts)
+        first = np.concatenate(([0], np.cumsum(counts)[:-1]))
+        x = [crop_window(s, t, window) for s, ts in zip(x, starts) for t in ts]
+        print(f"{len(x)} windows of {window} ms, {np.mean(counts):.2f} per recording")
+    elif lengths.max() > timesteps:
         print(f"Warning: {(lengths > timesteps).sum()} recordings are longer than the "
               f"{timesteps} ms training trial and will be truncated")
 
@@ -87,13 +119,23 @@ def main():
     output_pop = network.populations[-1]
     with compiled:
         readout, _ = compiled.predict({network.populations[0]: x}, output_pop)
-    predicted = np.argmax(readout[output_pop], axis=1)
+    scores = readout[output_pop]
+    probabilities = np.zeros((len(y), NUM_CLASSES))
+    np.add.at(probabilities, owner, softmax(scores))
+    predicted = np.argmax(probabilities, axis=1)
     correct = predicted == y
 
     split = "Test" if args.test else "Validation"
-    print(f"Epoch {epoch}: {split} {correct.sum()}/{len(y)} ({100 * correct.mean():.2f}%)")
+    if whole:
+        first_correct = np.argmax(scores[first], axis=1) == y
+        print(f"Epoch {epoch}: {split}, first window only {first_correct.sum()}/{len(y)} "
+              f"({100 * first_correct.mean():.2f}%)")
+    label = f"{args.windows} windows" if args.windows > 1 else "first window"
+    print(f"Epoch {epoch}: {split}, {label} {correct.sum()}/{len(y)} "
+          f"({100 * correct.mean():.2f}%)")
     if not args.test:
-        print(f"Logged during training: {logged_correct}/{len(y)}")
+        logged = next(r["val_correct"] for r in rows if int(r["epoch"]) == epoch)
+        print(f"Logged during training: {logged}/{len(y)}")
 
     subjects = np.array([dataset.users[i] for i in indices])
     print("\nPer subject:")

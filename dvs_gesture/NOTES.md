@@ -1003,3 +1003,44 @@ set with these settings (stage 6, 6b, 6c).
 * The ensemble adds 2.8 points with 3 models and 4.4 with 6, more than on validation (+2.1).
 * Hand clapping, air drums and air guitar stay the weakest classes in the 6-seed ensemble
   (18, 16, 13 of 24), and subject 25 the hardest subject (15 of 22).
+
+## Stage 7: new directions
+
+Where the model stands: training accuracy on augmented data (73-80%) is below validation, so it
+underfits; spatial augmentation was the largest gain (+6.5 test points); hand clapping, air drums
+and air guitar, which differ mainly in rhythm, stay at 56-58% on the test set; a seed ensemble
+adds 4.4 test points, so single models vary a lot.
+
+Literature check (29 Nov):
+
+* No paper was found that trains a convolutional SNN on DVS Gesture with EventProp.
+* EventProp gradients for membrane and synaptic time constants are derived in the loss-shaping
+  paper (Nowotny, Turner, Knight, arXiv 2212.01232, appendix); the delay-learning paper
+  (Mészáros, Knight, Nowotny, Nat. Commun. 2025) kept time constants fixed and homogeneous on
+  purpose. Learned, heterogeneous time constants with EventProp in a convolutional network on
+  DVS Gesture were not found.
+* Perez-Nieves et al. (Nat. Commun. 2021) trained heterogeneous time constants with surrogate
+  gradients; on DVS Gesture the gain came from separating gestures that look alike but differ
+  in timing, the failure mode here.
+* No EventProp work on resonate-and-fire neurons was found (BRF neurons, Higuchi et al., ICML
+  2024, use BPTT; Eventax, arXiv 2603.08146, covers LIF, QIF, EIF, Izhikevich).
+* Temporal augmentation on DVS Gesture: EventAug's multi-scale temporal integration (arXiv
+  2409.11813, +4.87%) and random consecutive slices (Yao et al., arXiv 2107.11711).
+
+mlGeNN's EventProp compiler builds the adjoint system of any neuron model with sympy and can
+learn neuron parameters per neuron (`event_prop_compiler.py`, `_build_adjoint_system`, and the
+population optimisers around line 1734). Learning `tau_mem` keeps v and Isyn of every timestep in
+a ring (batch x neurons x 2 x timesteps per variable), about 0.5 GB for `hidden` and 0.8 GB for
+`conv3`; too much for conv1 and conv2.
+
+Runs:
+
+* `configs/tau.json`: own tau_mem per neuron in conv3 and hidden. `tau_hetero_fixed` starts
+  log-uniform in 10-200 ms and keeps it (lr 0, still checkpointed), `tau_hetero_learn` learns it
+  (Adam lr 0.05 ms, cosine schedule, clamped to 5-500 ms after every batch), `tau_homo_learn`
+  learns it from 50 ms. `tau.csv` logs it per epoch.
+* `configs/temporal.json`: random 4 s windows of the whole recording each epoch, optionally
+  time-stretched 0.8-1.25x; validation stays the first 4 s, so it compares with `full`.
+  `evaluate.py --windows 3` averages the softmax of up to three windows per recording.
+
+Acceptance as before: paired against `full` (seeds 1 and 2), at least +2 recordings per fold.

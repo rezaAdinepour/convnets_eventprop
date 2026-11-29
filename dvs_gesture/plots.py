@@ -183,6 +183,40 @@ def plot_weight_change(rows, output):
     plt.close(fig)
 
 
+def plot_tau(run_dir, output):
+    rows = read_csv(run_dir / "tau.csv")
+    layers = list(dict.fromkeys(r["layer"] for r in rows))
+    last = max(int(r["epoch"]) for r in rows)
+    fig, axes = plt.subplots(2, len(layers), figsize=(4.2 * len(layers), 6.4), squeeze=False)
+    for col, layer in enumerate(layers):
+        sel = [r for r in rows if r["layer"] == layer]
+        epoch = [int(r["epoch"]) for r in sel]
+        ax = axes[0, col]
+        ax.plot(epoch, [float(r["p50"]) for r in sel], color="tab:blue", label="Median")
+        ax.fill_between(epoch, [float(r["p5"]) for r in sel], [float(r["p95"]) for r in sel],
+                        color="tab:blue", alpha=0.15, label="5th–95th percentile")
+        ax.set_yscale("log")
+        ax.set_title(layer_title(layer))
+        ax.set_xlabel("Epoch")
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+        ax = axes[1, col]
+        checkpoints = run_dir / "checkpoints"
+        initial = np.load(checkpoints / f"initial-{layer}-tau_mem.npy").ravel()
+        final = np.load(checkpoints / f"{last}-{layer}-tau_mem.npy").ravel()
+        bins = np.geomspace(min(initial.min(), final.min()), max(initial.max(), final.max()), 40)
+        ax.hist(initial, bins, color="grey", alpha=0.5, label="Initial")
+        ax.hist(final, bins, color="tab:blue", alpha=0.6, label=f"Epoch {last}")
+        ax.set_xscale("log")
+        ax.set_xlabel("tau_mem (ms)")
+    axes[0, 0].set_ylabel("tau_mem (ms)")
+    axes[1, 0].set_ylabel("Neurons")
+    axes[0, 0].legend(frameon=False)
+    axes[1, 0].legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(output, dpi=200)
+    plt.close(fig)
+
+
 STORAGE_DTYPES = {"FloatStorage": np.dtype("<f4"), "DoubleStorage": np.dtype("<f8"),
                   "IntStorage": np.dtype("<i4"), "LongStorage": np.dtype("<i8")}
 
@@ -284,6 +318,8 @@ def make_figures(run_dir):
                   config["example_timesteps"], f"Spike rate per layer, {split} set",
                   config.get("reg_target"), split)
     plot_weight_change(weight_change(run_dir), out / "weight_change.png")
+    if (run_dir / "tau.csv").exists():
+        plot_tau(run_dir, out / "tau.png")
 
     epochs = len(read_csv(run_dir / "metrics.csv"))
     ours = np.load(run_dir / "checkpoints" / f"{epochs - 1}-conv1-weight.npy")

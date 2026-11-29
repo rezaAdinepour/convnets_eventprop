@@ -118,6 +118,10 @@ def main():
     readouts = {}
     for d, c in zip(run_dirs, configs):
         name = f"seed{c['seed']}"
+        for pop in network.populations:
+            tau = d / "checkpoints" / f"{epoch}-{pop.name}-tau_mem.npy"
+            if tau.exists():
+                pop.neuron.tau_mem = np.load(tau)
         readouts[name] = predict(mean_weights(d, connections, [epoch]))
         correct = (readouts[name].argmax(axis=1) == y).sum()
         logged = "" if args.test else f" (logged during training: {logged_validation(d, epoch)})"

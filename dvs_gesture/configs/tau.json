@@ -1,0 +1,12 @@
+{
+  "base": "base.json",
+  "tau_layers": ["conv3", "hidden"],
+  "runs": {
+    "tau_hetero_fixed_seed1": {"tau_init": [10, 200], "tau_lr": 0, "seed": 1},
+    "tau_hetero_learn_seed1": {"tau_init": [10, 200], "tau_lr": 0.05, "seed": 1},
+    "tau_homo_learn_seed1": {"tau_lr": 0.05, "seed": 1},
+    "tau_hetero_fixed_seed2": {"tau_init": [10, 200], "tau_lr": 0, "seed": 2},
+    "tau_hetero_learn_seed2": {"tau_init": [10, 200], "tau_lr": 0.05, "seed": 2},
+    "tau_homo_learn_seed2": {"tau_lr": 0.05, "seed": 2}
+  }
+}

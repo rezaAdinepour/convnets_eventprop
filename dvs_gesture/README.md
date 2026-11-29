@@ -51,6 +51,7 @@ Each run gets its own folder, `results/dvs_gesture_<date>_<time>_<run>/`:
 | `figures/activity.png` | Spike rate per layer over training: mean, ± 1 sd and 5th–95th percentile across neurons, regulariser target |
 | `figures/weight_change.png` | How far each layer's weights move from their initial values |
 | `figures/conv1_filters.png` | Our conv1 filters matched one-to-one to those of Arfa et al., with their cosine similarity |
+| `figures/tau.png` | Only with `tau_layers`: tau_mem across neurons over training, initial and final histograms |
 | `run_config.json` | Every setting of the run |
 | `metrics.csv`, `spikes.csv`, `adjoint_limits.csv` | Per-epoch logs |
 | `checkpoints/` | Weights before training and after every epoch |
@@ -73,6 +74,8 @@ are trained one after another.
 | `folds.json` | Validation subjects 1-3 instead of 21-23 |
 | `regulariser.json` | Spike-count regulariser off or 10x weaker |
 | `reg_target.json` | Regulariser target 200 or 400 spikes per trial |
+| `tau.json` | Own tau_mem per neuron in conv3 and hidden: heterogeneous fixed, heterogeneous learned, or learned from 50 ms |
+| `temporal.json` | Random 4 s windows of the whole recording, optionally time-stretched 0.8-1.25x |
 
 A new experiment is a new file, for example `configs/my_test.json`:
 
@@ -95,6 +98,7 @@ Only runs trained on all training subjects (`final.json`) can be evaluated on th
 ```bash
 python evaluate.py results/<final run> --test
 python ensemble.py results/test_ensemble results/<final run 1> results/<final run 2> --test --swa-epochs 0
+python evaluate.py results/<run> --windows 3 --stride-ms 1000      # mean softmax over 3 windows per recording
 ```
 
 ## Other locations

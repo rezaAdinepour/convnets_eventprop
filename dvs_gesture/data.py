@@ -297,3 +297,50 @@ def augment_spikes(spikes, rng, shift_px=0.0, zoom=(1.0, 1.0), rotate_deg=0.0):
 
 def augmentation_growth(zoom, rotate_deg):
     return 1 if zoom[1] <= 1.0 and rotate_deg == 0.0 else 4
+
+
+def crop_window(spikes, start_ms, window_ms, factor=1.0):
+    # spikes in [start, start + window / factor), moved to 0 and stretched by factor
+    counts = np.diff(spikes.end_spikes, prepend=0)
+    times = (spikes.spike_times - start_ms) * factor
+    keep = (times >= 0) & (times < window_ms)
+    ids = np.repeat(np.arange(len(counts)), counts)
+    new_counts = np.bincount(ids[keep], minlength=len(counts))
+    return PreprocessedSpikes(np.cumsum(new_counts), times[keep])
+
+
+def random_windows(spikes, lengths, window_ms, rng, stretch=(1.0, 1.0)):
+    windows = []
+    for s, length in zip(spikes, lengths):
+        factor = rng.uniform(*stretch)
+        start = rng.uniform(0.0, max(0.0, length - window_ms / factor))
+        windows.append(crop_window(s, start, window_ms, factor))
+    return windows
+
+
+def window_starts(length, window_ms, stride_ms, count):
+    return [k * stride_ms for k in range(count) if k == 0 or k * stride_ms + window_ms <= length]
+
+
+def max_window_spikes(spikes, span_ms):
+    # most spikes any recording has within span_ms
+    best = 0
+    for s in spikes:
+        t = np.sort(s.spike_times)
+        if len(t):
+            best = max(best, int((np.searchsorted(t, t + span_ms) - np.arange(len(t))).max()))
+    return best
+
+
+def peak_window_spikes(spikes, span_ms):
+    # most spikes one input neuron fires within span_ms
+    best = 0
+    for s in spikes:
+        counts = np.diff(s.end_spikes, prepend=0)
+        starts = s.end_spikes - counts
+        for n in np.argsort(counts)[::-1]:
+            if counts[n] <= best:
+                break
+            t = s.spike_times[starts[n]:s.end_spikes[n]]
+            best = max(best, int((np.searchsorted(t, t + span_ms) - np.arange(len(t))).max()))
+    return best

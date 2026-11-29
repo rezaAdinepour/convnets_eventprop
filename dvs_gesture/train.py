@@ -13,6 +13,7 @@ from ml_genn.utils.data import calc_max_spikes
 
 from data import (BETA, COUNT_LEVELS, ENCODINGS, TAU_ACCUMULATOR_MS, TAU_THETA_MS,
                   VALIDATION_SUBJECTS, augment_spikes, augmentation_growth, count_level_spikes,
+                  crop_window, max_window_spikes, peak_window_spikes, random_windows,
                   encode_recordings, input_channels, load_dataset, max_spikes_per_neuron,
                   split_train_validation)
 from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, INIT_DELAY_MS,
@@ -165,6 +166,40 @@ class DelayLog(Callback):
                            at_max=np.mean(d >= connection.max_delay_steps - 0.5))
 
 
+class TauLog(Callback):
+    # keeps the learned tau_mem inside the clamp range and logs it
+    def __init__(self, log, pops, clamp):
+        self.log = log
+        self.pops = pops
+        self.clamp = clamp
+
+    def create_state(self, compiled_network, **kwargs):
+        self.vars = [compiled_network.neuron_populations[p].vars["tau_mem"] for p in self.pops]
+        return compiled_network
+
+    def on_batch_end(self, compiled_network, batch, metrics):
+        for var in self.vars:
+            var.pull_from_device()
+            np.clip(var.view, *self.clamp, out=var.view)
+            var.push_to_device()
+
+    def on_epoch_end(self, compiled_network, epoch, metrics):
+        for pop, var in zip(self.pops, self.vars):
+            var.pull_from_device()
+            tau = np.asarray(var.values, dtype=float).ravel()
+            p5, p50, p95 = np.percentile(tau, (5, 50, 95))
+            self.log.write(epoch=epoch, layer=pop.name, mean=tau.mean(), sd=tau.std(), p5=p5,
+                           p50=p50, p95=p95, at_min=np.mean(tau <= self.clamp[0]),
+                           at_max=np.mean(tau >= self.clamp[1]))
+
+
+def initial_tau(n, tau_init, tau_mem_ms, rng):
+    if tau_init is None:
+        return np.full(n, tau_mem_ms)
+    low, high = tau_init
+    return np.exp(rng.uniform(np.log(low), np.log(high), n))
+
+
 def lambda_recorders(layers, batch_size):
     # lane 0 of batch 1 is the backward pass of the first example
     return [VarRecorder(layer, "Lambdav", key=("lambda", layer.name),
@@ -252,6 +287,17 @@ def main():
     parser.add_argument("--aug-shift-px", type=float, default=0.0)
     parser.add_argument("--aug-zoom", type=float, nargs=2, default=(1.0, 1.0))
     parser.add_argument("--aug-rotate-deg", type=float, default=0.0)
+    parser.add_argument("--aug-window-ms", type=int, default=None,
+                        help="train on random windows of this length (needs whole recordings)")
+    parser.add_argument("--aug-stretch", type=float, nargs=2, default=(1.0, 1.0),
+                        metavar=("LOW", "HIGH"), help="random time stretch of the windows")
+    parser.add_argument("--tau-layers", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
+                        default=[], help="layers with their own tau_mem per neuron")
+    parser.add_argument("--tau-init", type=float, nargs=2, default=None, metavar=("LOW", "HIGH"),
+                        help="log-uniform start in ms (default: all --tau-mem-ms)")
+    parser.add_argument("--tau-lr", type=float, default=0.0, help="0: tau_mem stays fixed")
+    parser.add_argument("--tau-clamp", type=float, nargs=2, default=(5.0, 500.0),
+                        metavar=("LOW", "HIGH"))
 
     known, _ = parser.parse_known_args()
     if known.config is not None:
@@ -281,6 +327,20 @@ def main():
                      "--batch-size >= 1, --recurrent-weight-sd >= 0")
     if args.recurrent_weight_sd > 0 and args.no_hidden:
         parser.error("--recurrent-weight-sd needs the hidden layer")
+    args.aug_stretch = tuple(args.aug_stretch)
+    if args.aug_window_ms is not None and (args.crop_ms is not None or args.trial_ms is not None):
+        parser.error("--aug-window-ms needs whole recordings: set crop_ms and trial_ms to null")
+    if not 0 < args.aug_stretch[0] <= args.aug_stretch[1]:
+        parser.error("--aug-stretch needs 0 < low <= high")
+    args.tau_clamp = tuple(args.tau_clamp)
+    if args.tau_init is not None:
+        args.tau_init = tuple(args.tau_init)
+        if not args.tau_clamp[0] <= args.tau_init[0] <= args.tau_init[1] <= args.tau_clamp[1]:
+            parser.error("--tau-init must lie inside --tau-clamp")
+    if args.tau_lr < 0 or not 0 < args.tau_clamp[0] < args.tau_clamp[1]:
+        parser.error("--tau-lr must be >= 0 and --tau-clamp needs 0 < low < high")
+    if args.no_hidden and "hidden" in args.tau_layers:
+        parser.error("--tau-layers hidden needs the hidden layer")
     augment = args.aug_shift_px > 0 or args.aug_rotate_deg > 0 or args.aug_zoom != (1.0, 1.0)
 
     np.random.seed(args.seed)
@@ -301,17 +361,32 @@ def main():
                                               cache_dir, args.crop_ms, evd_params,
                                               args.count_levels)
 
-    example_timesteps = int(max(train_len.max(), val_len.max()))
+    window = args.aug_window_ms
+    if window is None:
+        example_timesteps = int(max(train_len.max(), val_len.max()))
+    else:
+        example_timesteps = window
     if args.train_all:
         train_x = train_x + val_x
         train_y = np.concatenate((train_y, val_y))
+        train_len = np.concatenate((train_len, val_len))
         val_x, val_y = [], val_y[:0]
     growth = augmentation_growth(args.aug_zoom, args.aug_rotate_deg) if augment else 1
-    input_buffer = args.batch_size * calc_max_spikes(train_x + val_x) * growth
-    peak_input = max_spikes_per_neuron(train_x + val_x)
-    train_spikes = sum(len(s.spike_times) for s in train_x)
+    if window is None:
+        input_spikes = calc_max_spikes(train_x + val_x)
+        peak_input = max_spikes_per_neuron(train_x + val_x)
+    else:
+        # validation always sees the first window
+        val_x = [crop_window(s, 0.0, window) for s in val_x]
+        span = window / args.aug_stretch[0]
+        input_spikes = max(max_window_spikes(train_x, span), max_window_spikes(val_x, window))
+        peak_input = max(peak_window_spikes(train_x, span), peak_window_spikes(val_x, window))
+    input_buffer = args.batch_size * input_spikes * growth
     print(f"Train: {len(train_x)}, validation: {len(val_x)} (subjects "
           f"{', '.join(map(str, args.val_subjects))}), encoding: {args.encoding}")
+    if window is not None:
+        print(f"Random {window} ms windows, time stretch {args.aug_stretch[0]}-"
+              f"{args.aug_stretch[1]}")
     print(f"Trial: {example_timesteps} ms, input buffer: {input_buffer} spikes, "
           f"busiest input neuron: {peak_input} spikes per gesture")
     if args.encoding == "counts":
@@ -352,6 +427,9 @@ def main():
         evd_params=evd_params,
         aug_shift_px=args.aug_shift_px, aug_zoom=args.aug_zoom,
         aug_rotate_deg=args.aug_rotate_deg,
+        aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
+        tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
+        tau_clamp=args.tau_clamp,
         config=config_path, run=args.run,
         cache_dir=str(cache_dir) if cache_dir else None), indent=2))
 
@@ -365,10 +443,15 @@ def main():
     print("Connections: " + ", ".join(c.name for c in network.connections))
     input_pop, output_pop = network.populations[0], network.populations[-1]
     hidden_layers = network.populations[1:-1]
+    tau_pops = [p for p in hidden_layers if p.name in args.tau_layers]
+    tau_rng = np.random.default_rng([args.seed, 1])
+    for pop in tau_pops:
+        pop.neuron.tau_mem = initial_tau(int(np.prod(pop.shape)), args.tau_init,
+                                         args.tau_mem_ms, tau_rng)
     compiled = compile_for_training(network, example_timesteps, args.grad_limit,
                                     args.reg_strength, args.reg_target, args.seed,
                                     args.delay_lr, args.lr, args.output_lr_factor,
-                                    args.batch_size, args.max_spikes)
+                                    args.batch_size, args.max_spikes, tau_pops, args.tau_lr)
 
     metrics_log = CSVLog("metrics.csv", ["epoch", "train_correct", "train_total", "train_loss",
                                          "val_correct", "val_total", "seconds", "lr"])
@@ -382,6 +465,10 @@ def main():
     if args.delay_layers:
         delay_log = CSVLog("delays.csv", ["epoch", "layer", "count", "mean", "sd", "p50",
                                           "p95", "at_zero", "at_max"])
+    tau_log = None
+    if tau_pops:
+        tau_log = CSVLog("tau.csv", ["epoch", "layer", "mean", "sd", "p5", "p50", "p95",
+                                     "at_min", "at_max"])
     checkpoint = Checkpoint(Numpy("checkpoints"))
     schedule = lr_schedule(args.lr_schedule, args.epochs, args.warmup_epochs)
 
@@ -390,18 +477,24 @@ def main():
         for epoch in range(args.epochs):
             start = perf_counter()
             epoch_x, kept = train_x, ""
+            if window is not None:
+                epoch_x = random_windows(train_x, train_len, window, augment_rng,
+                                         args.aug_stretch)
             if augment:
-                epoch_x = augment_spikes(train_x, augment_rng, args.aug_shift_px,
+                before = sum(len(s.spike_times) for s in epoch_x)
+                epoch_x = augment_spikes(epoch_x, augment_rng, args.aug_shift_px,
                                          args.aug_zoom, args.aug_rotate_deg)
-                if args.batch_size * calc_max_spikes(epoch_x) > input_buffer:
-                    raise ValueError(f"Augmented input needs more than {input_buffer} spikes")
-                kept = sum(len(s.spike_times) for s in epoch_x) / train_spikes
+                kept = sum(len(s.spike_times) for s in epoch_x) / before
                 kept = f", augmented input keeps {kept:.1%} of the spikes"
+            if args.batch_size * calc_max_spikes(epoch_x) > input_buffer:
+                raise ValueError(f"Augmented input needs more than {input_buffer} spikes")
             limit_logger = AdjointLimitLog(limit_log, hidden_layers)
             callbacks = ["batch_progress_bar", checkpoint, schedule, limit_logger,
                          *spike_recorders(hidden_layers, "train", len(train_x))]
             if delay_log is not None:
                 callbacks.append(DelayLog(delay_log, delay_connections(network)))
+            if tau_log is not None:
+                callbacks.append(TauLog(tau_log, tau_pops, args.tau_clamp))
             trace = epoch in args.lambda_epochs
             if trace:
                 limit_recorder = BackwardLimitRecorder(hidden_layers)

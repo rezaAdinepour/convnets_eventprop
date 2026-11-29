@@ -1,0 +1,11 @@
+{
+  "base": "base.json",
+  "crop_ms": null,
+  "aug_window_ms": 4000,
+  "runs": {
+    "window_seed1": {"seed": 1},
+    "window_stretch_seed1": {"aug_stretch": [0.8, 1.25], "seed": 1},
+    "window_seed2": {"seed": 2},
+    "window_stretch_seed2": {"aug_stretch": [0.8, 1.25], "seed": 2}
+  }
+}
