@@ -1124,3 +1124,24 @@ with more input current; the regulariser sets the rates.
 32/32/16 at batch 16 with `max_spikes` 8000 ran out of GPU memory when GeNN allocated the model
 (`20261129_201704_width_32_seed1`). It now uses `max_spikes` 6242 (13% less ring memory than
 `full` at batch 32); 24/24/16 keeps 8000.
+
+Width results (`configs/width.json`, batch 16, last-20-epoch mean validation correct of 143):
+
+| Seed | `b16` control | `full` (batch 32) | 24/24/16 | 32/32/16 |
+|---|---|---|---|---|
+| 1 | 124.7 | 129.7 | 131.9 (+7.2 / +2.2) | 129.3 (+4.6 / -0.4) |
+| 2 | 132.2 | 127.5 | 131.7 (-0.5 / +4.2) | 131.2 (-1.0 / +3.7) |
+| Mean | 128.5 | 128.6 | 131.8 (+3.3 / +3.2) | 130.3 (+1.8 / +1.7) |
+
+* 24/24/16 is the first change since the augmentation to clear the +2 bar on the mean, against
+  both controls, and its two seeds agree (131.9, 131.7; best 136 and 133). It is also ahead in
+  epochs 60-79 (132.0, 129.8).
+* Train accuracy rises to 81-82% (b16 controls and tau runs 77-79%, `full` 73-75%), so the
+  extra capacity is used, and validation follows it.
+* 32/32/16 is not better than 24/24/16. Final activity is the same in all four runs
+  (conv1/conv2/conv3/hidden 47/62/83/95). The epoch-0 hidden maximum reaches 3576 at 32/32/16
+  (`max_spikes` 6242), so it sits near the ring limit early on.
+* 24/24/16 takes 97 s per epoch (2.7 h per run), 32/32/16 129 s (3.6 h).
+
+Next: fold 2 (subjects 1-3) for 24/24/16, seeds 1 and 2, against `full_fold2` (133.7 and 130.2
+of 153, batch 32). Fold 2 needs its encoding cache rebuilt (deleted in the clean-up).
