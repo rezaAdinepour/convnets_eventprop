@@ -1145,3 +1145,19 @@ Width results (`configs/width.json`, batch 16, last-20-epoch mean validation cor
 
 Next: fold 2 (subjects 1-3) for 24/24/16, seeds 1 and 2, against `full_fold2` (133.7 and 130.2
 of 153, batch 32). Fold 2 needs its encoding cache rebuilt (deleted in the clean-up).
+
+Fold 2 for 24/24/16 (last-20-epoch mean validation correct of 153):
+
+| Seed | `full_fold2` (batch 32) | 24/24/16 | Difference |
+|---|---|---|---|
+| 1 | 133.7 (87.4%) | 131.8 (86.1%) | -1.9 |
+| 2 | 130.2 (85.1%) | 132.6 (86.7%) | +2.4 |
+| Mean | 132.0 (86.2%) | 132.2 (86.4%) | +0.2 |
+
+* Fold 2 does not confirm the fold-1 gain. Over the four paired comparisons with `full`
+  (+2.2, +4.2, -1.9, +2.4) the mean is +1.7 recordings with an sd of 2.6, so the gain is not
+  established; the rule (+2 on each fold) rejects it for now.
+* Train accuracy (80-82%) is as on fold 1, and fold-2 validation still rises in epochs 80-99
+  (130.1 -> 131.8, 131.2 -> 132.6).
+* To settle it: seed 3 on both folds (`width_24_seed3`, `width_24_fold2_seed3`) and the missing
+  control `fold2_seed3` (`configs/folds.json`); `full_seed3` (127.4) is the fold-1 control.

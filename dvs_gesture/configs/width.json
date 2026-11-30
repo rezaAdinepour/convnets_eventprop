@@ -8,6 +8,8 @@
     "width_24_seed2": {"channels": [24, 24, 16], "seed": 2},
     "width_32_seed2": {"channels": [32, 32, 16], "max_spikes": 6242, "seed": 2},
     "width_24_fold2_seed1": {"channels": [24, 24, 16], "val_subjects": [1, 2, 3], "seed": 1},
-    "width_24_fold2_seed2": {"channels": [24, 24, 16], "val_subjects": [1, 2, 3], "seed": 2}
+    "width_24_fold2_seed2": {"channels": [24, 24, 16], "val_subjects": [1, 2, 3], "seed": 2},
+    "width_24_seed3": {"channels": [24, 24, 16], "seed": 3},
+    "width_24_fold2_seed3": {"channels": [24, 24, 16], "val_subjects": [1, 2, 3], "seed": 3}
   }
 }
