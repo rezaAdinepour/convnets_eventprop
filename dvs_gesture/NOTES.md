@@ -1161,3 +1161,25 @@ Fold 2 for 24/24/16 (last-20-epoch mean validation correct of 153):
   (130.1 -> 131.8, 131.2 -> 132.6).
 * To settle it: seed 3 on both folds (`width_24_seed3`, `width_24_fold2_seed3`) and the missing
   control `fold2_seed3` (`configs/folds.json`); `full_seed3` (127.4) is the fold-1 control.
+
+Seed 3 (last-20-epoch mean validation correct):
+
+| Fold | Seed | Control (16/16/8, batch 32) | 24/24/16 (batch 16) | Difference |
+|---|---|---|---|---|
+| 1 (of 143) | 1 | 129.7 | 131.9 | +2.2 |
+| 1 | 2 | 127.5 | 131.7 | +4.2 |
+| 1 | 3 | 127.4 | 135.9 | +8.5 |
+| 1 | Mean | 128.2 (89.7%) | 133.2 (93.1%) | +5.0 |
+| 2 (of 153) | 1 | 133.7 | 131.8 | -1.9 |
+| 2 | 2 | 130.2 | 132.6 | +2.4 |
+| 2 | 3 | 138.2 | 139.8 | +1.6 |
+| 2 | Mean | 134.0 (87.6%) | 134.7 (88.0%) | +0.7 |
+
+* Five of six pairs are positive; mean +2.8 recordings (sd 3.4, paired t = 2.0, 5 df,
+  p about 0.1). Fold 1 clears the +2 bar clearly, fold 2 does not.
+* Train accuracy is 5-6 points higher in every pair (79.6-82.0% against 73.0-75.7%).
+* Seed 3 is high for both models on fold 2 (138.2 and 139.8 against 130-134), so the fold-2
+  seed spread (sd about 4) is larger than the effect there.
+* 24/24/16 is never clearly worse and gains 3.4 points on fold 1, so it goes into the final
+  models (`configs/final_width.json`: all 23 training subjects, 200 epochs, batch 16, seeds 1-6),
+  about 6.5 h per seed. The 16/16/8 final models (seeds 1-6) are the comparison on test.

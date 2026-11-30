@@ -1,0 +1,16 @@
+{
+  "base": "base.json",
+  "train_all": true,
+  "epochs": 200,
+  "channels": [24, 24, 16],
+  "batch_size": 16,
+  "max_spikes": 8000,
+  "runs": {
+    "final_width_seed1": {"seed": 1},
+    "final_width_seed2": {"seed": 2},
+    "final_width_seed3": {"seed": 3},
+    "final_width_seed4": {"seed": 4},
+    "final_width_seed5": {"seed": 5},
+    "final_width_seed6": {"seed": 6}
+  }
+}
