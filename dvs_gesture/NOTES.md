@@ -1243,3 +1243,40 @@ Validation confusion of 24/24/16 (fold 1, seeds 1-3, epoch 99, `evaluate.py --ep
   phase, guitar strums with one hand while the other holds still. What separates them is the
   direction and the relative timing of two moving blobs, i.e. temporal correlation, which a
   50 ms LIF layer and an averaged readout see only weakly. This is what stage 8 targets.
+
+Jamie (2 Dec): ALIF works on FeNN, but DVS Gesture carries little temporal information and
+little of it is left by the hidden layer, so neither ALIF nor delays is likely to help. Plain LIF
+convnets reach high accuracy elsewhere, so he thinks EventProp is failing somewhere; he plans a
+parameter sweep with this code. The stage-8 runs were stopped.
+
+His example, Fang et al. (ICCV 2021, PLIF), on DVS128 Gesture:
+
+* Network (Table 1, Sec. 4.1): 5 blocks of 3x3 conv (128 channels, stride 1) + batch norm + spiking
+  neurons + 2x2 max-pool on the full 128x128 input, then dropout, FC 2048 -> 512, dropout,
+  FC -> 110 spiking outputs averaged in groups of 10 per class (population vote). About 1.7 M
+  weights, against 25.5 k here.
+* Input as T = 20 event frames (the time steps, Table 3), surrogate-gradient BPTT, hard reset,
+  MSE between output firing rates and the one-hot label (Sec. 3.7), curves over 1000 epochs
+  (Fig. 6).
+* Plain LIF with tau = 2 time steps: 96.88% (Table 4); PLIF (learned tau per layer): 97.57%. With
+  tau = 16 LIF falls to 76.74% and is unstable (Fig. 6d). Average- vs max-pooling 97.22 / 97.57%
+  (Table 5).
+* Fig. 6 plots test accuracy every epoch and the paper does not say how the reported number
+  is chosen.
+
+None of batch norm, dropout, spike max-pooling or population-vote outputs exists in mlGeNN's
+EventProp compiler or on FeNN, and 128-channel layers at 128x128 are far beyond the EventProp
+spike rings. What carries over is Jamie's point: the neuron model is not what limits us (Arfa
+et al. reach about 95% with our exact network and plain LIF), so the gap is in the training.
+
+One concrete EventProp mechanism: a neuron's lambda_V jumps only at its own spikes, so a neuron
+that does not fire in an example gets no gradient from it (surrogate gradients pass through
+sub-threshold neurons). `adjoint_limits.csv` (`zero_fraction`, mean over batches) at epoch 99:
+
+| Run | conv1 | conv2 | conv3 | hidden |
+|---|---|---|---|---|
+| `full` seed 1 (16/16/8) | 62% | 55% | 33% | 11% |
+| `width_24_seed1` (24/24/16) | 60% | 50% | 25% | 5% |
+
+Many silent conv neurons sit where nothing moves, so this overstates the loss per filter, but
+the early layers learn from a minority of (neuron, example) pairs.
