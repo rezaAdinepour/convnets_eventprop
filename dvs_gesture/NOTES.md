@@ -1230,3 +1230,16 @@ They are screened at 16/16/8, batch 32 (1.5 h per run), against `full` seeds 1 a
 * `configs/delays.json`: learned delays on hidden -> output (the only connection where mlGeNN
   delay learning builds, see above). It was tested once before the augmentation (one seed,
   -3.9, within the seed spread then); with augmentation and two seeds it gets a fair test.
+
+Validation confusion of 24/24/16 (fold 1, seeds 1-3, epoch 99, `evaluate.py --epoch 99`;
+`Experiments/confusion_width_val.txt`):
+
+* 27 errors in 429 (3 x 143). 13 of them are hand clapping (26 of 39 correct, 67%): 7 called
+  air drums, 5 air guitar, 1 other. Every other class is at 33-39 of 39.
+* Clapping, air drums and air guitar confuse each other in 15 of the 27 errors, almost all in one
+  direction (clapping -> drums/guitar); drums and guitar are rarely called clapping.
+* The three gestures are made by both hands in front of the chest at the same place and size.
+  Clapping moves the hands towards each other in phase, drums move them up and down out of
+  phase, guitar strums with one hand while the other holds still. What separates them is the
+  direction and the relative timing of two moving blobs, i.e. temporal correlation, which a
+  50 ms LIF layer and an averaged readout see only weakly. This is what stage 8 targets.
