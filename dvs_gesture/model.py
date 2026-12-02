@@ -3,7 +3,7 @@ from ml_genn.compilers import EventPropCompiler, InferenceCompiler
 from ml_genn.connectivity import AvgPoolConv2D, Conv2D, Dense
 from ml_genn.initializers import Normal, Uniform
 from ml_genn.losses import SparseCategoricalCrossentropy
-from ml_genn.neurons import LeakyIntegrate, LeakyIntegrateFire, SpikeInput
+from ml_genn.neurons import LeakyIntegrate, LeakyIntegrateFire, SpikeInput, UserNeuron
 from ml_genn.optimisers import Adam
 from ml_genn.regularisers import SpikeCount
 from ml_genn.synapses import Delta, Exponential
@@ -38,16 +38,32 @@ READOUTS = ("avg_var_exp_weight", "avg_var", "max_var")
 
 CHANNELS = (16, 16, 8)
 
+ADAPT_TAU_MS = 500.0
+
 
 def build_network(max_input_spikes_per_batch, delay_layers=(),
                   max_delay_ms=MAX_DELAY_MS, init_delay_ms=INIT_DELAY_MS,
                   downsample="pool", hidden=True, tau_mem_ms=TAU_MEM_MS, tau_syn_ms=TAU_SYN_MS,
                   spiking_weight_sd=SPIKING_WEIGHT_SD, channels=CHANNELS,
                   synapse="exponential", subtract_reset=False, readout="avg_var_exp_weight",
-                  input_channels=INPUT_SHAPE[2], recurrent_weight_sd=0.0):
+                  input_channels=INPUT_SHAPE[2], recurrent_weight_sd=0.0,
+                  adapt_beta=0.0, adapt_tau_ms=ADAPT_TAU_MS):
     def lif():
         return LeakyIntegrateFire(v_thresh=1.0, tau_mem=tau_mem_ms,
                                   relative_reset=subtract_reset)
+
+    def hidden_neuron():
+        if adapt_beta == 0:
+            return lif()
+        # adaptive threshold (Bellec et al. 2018): each spike raises it by beta
+        if subtract_reset:
+            raise ValueError("Adaptation needs the plain reset")
+        return UserNeuron(vars={"v": ("(-v + Isyn) / tau_mem", "0.0"),
+                                "a": ("-a / tau_adapt", "a + 1.0")},
+                          threshold="v - 1.0 - beta * a", output_var_name="v",
+                          param_vals={"tau_mem": tau_mem_ms, "tau_adapt": adapt_tau_ms,
+                                      "beta": adapt_beta},
+                          var_vals={"v": 0.0, "a": 0.0})
 
     def spiking_synapse():
         return Delta() if synapse == "delta" else Exponential(tau_syn_ms)
@@ -88,7 +104,7 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
                                              flatten=True, **delay("hidden"))
             else:
                 connectivity = Dense(spiking_weights, **delay("hidden"))
-            hidden_layer = Layer(connectivity, lif(), 256, synapse=spiking_synapse(),
+            hidden_layer = Layer(connectivity, hidden_neuron(), 256, synapse=spiking_synapse(),
                                  record_spikes=True, name="hidden", **layer_delay("hidden"))
             if recurrent_weight_sd > 0:
                 Connection(hidden_layer.population(), hidden_layer.population(),

@@ -1,0 +1,9 @@
+{
+  "base": "base.json",
+  "runs": {
+    "adapt_500_seed1": {"adapt_beta": 0.04, "adapt_tau_ms": 500, "seed": 1},
+    "adapt_2000_seed1": {"adapt_beta": 0.01, "adapt_tau_ms": 2000, "seed": 1},
+    "adapt_500_seed2": {"adapt_beta": 0.04, "adapt_tau_ms": 500, "seed": 2},
+    "adapt_2000_seed2": {"adapt_beta": 0.01, "adapt_tau_ms": 2000, "seed": 2}
+  }
+}

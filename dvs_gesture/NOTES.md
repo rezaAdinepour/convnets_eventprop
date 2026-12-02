@@ -1211,3 +1211,22 @@ recordings; the 16/16/8 final models (`final_aug` seeds 1-6) for comparison:
   rises (ensemble 13 -> 17), left arm cw too (21 -> 24); "other gestures" falls (24 -> 19).
   Hand clapping, air drums and air guitar remain the weakest classes (15-18 of 24 in the
   ensemble).
+
+## Stage 8: temporal features for the rhythm gestures
+
+Hand clapping, air drums and air guitar stay at 15-18 of 24 in every test ensemble, whatever the
+width, so the next changes target temporal integration in the network rather than capacity.
+They are screened at 16/16/8, batch 32 (1.5 h per run), against `full` seeds 1 and 2
+(129.7, 127.5); a winner moves to 24/24/16.
+
+* `configs/adapt.json`: adaptive threshold in `hidden` (Bellec et al. 2018) as an mlGeNN
+  `UserNeuron`: dv/dt = (Isyn - v) / tau_mem, da/dt = -a / tau_adapt, spike when
+  v > 1 + beta a, then v = 0 and a += 1. EventProp's adjoint is derived by mlGeNN from these
+  equations (`_build_adjoint_system`); mlGeNN's own `AdaptiveLeakyIntegrateFire` cannot be used
+  here (it reads `i` instead of `Isyn` and does not import `AutoNeuronModel`). The hidden layer
+  fires about 100 spikes per 4 s trial (25 Hz), so a settles near 12 at tau_adapt 500 ms and 50 at
+  2000 ms; beta 0.04 and 0.01 raise the threshold by about 0.5 in both. Adaptation makes a neuron
+  answer to changes in its input over hundreds of ms, longer than tau_mem.
+* `configs/delays.json`: learned delays on hidden -> output (the only connection where mlGeNN
+  delay learning builds, see above). It was tested once before the augmentation (one seed,
+  -3.9, within the seed spread then); with augmentation and two seeds it gets a fair test.

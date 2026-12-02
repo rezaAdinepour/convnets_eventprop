@@ -108,7 +108,9 @@ def main():
                             readout=config.get("readout", "avg_var_exp_weight"),
                             input_channels=input_channels(
                                 config["encoding"], config.get("count_levels", COUNT_LEVELS)),
-                            recurrent_weight_sd=config.get("recurrent_weight_sd", 0.0))
+                            recurrent_weight_sd=config.get("recurrent_weight_sd", 0.0),
+                            adapt_beta=config.get("adapt_beta", 0.0),
+                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0))
     network.load((epoch,), Numpy(str(run_dir / "checkpoints")))
     for connection in delay_connections(network):
         # same rounding as in training

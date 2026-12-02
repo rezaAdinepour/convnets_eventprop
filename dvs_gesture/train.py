@@ -19,7 +19,7 @@ from data import (BETA, COUNT_LEVELS, ENCODINGS, TAU_ACCUMULATOR_MS, TAU_THETA_M
 from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, INIT_DELAY_MS,
                    LAYER_NAMES, DOWNSAMPLING, LEARNING_RATE, MAX_DELAY_MS, MAX_SPIKES,
                    REG_STRENGTH, REG_TARGET, SEED, SPIKING_WEIGHT_SD, SYNAPSES, READOUTS,
-                   TAU_MEM_MS, TAU_SYN_MS, build_network, compile_for_training,
+                   TAU_MEM_MS, TAU_SYN_MS, ADAPT_TAU_MS, build_network, compile_for_training,
                    delay_connections)
 
 LR_SCHEDULES = ("constant", "cosine")
@@ -281,6 +281,9 @@ def main():
     parser.add_argument("--readout", choices=READOUTS, default="avg_var_exp_weight")
     parser.add_argument("--spiking-weight-sd", type=float, default=SPIKING_WEIGHT_SD)
     parser.add_argument("--recurrent-weight-sd", type=float, default=0.0, help="0: none")
+    parser.add_argument("--adapt-beta", type=float, default=0.0,
+                        help="adaptive threshold in hidden, 0: plain LIF")
+    parser.add_argument("--adapt-tau-ms", type=float, default=ADAPT_TAU_MS)
     parser.add_argument("--evd-tau-theta-ms", type=float, default=TAU_THETA_MS)
     parser.add_argument("--evd-tau-accumulator-ms", type=float, default=TAU_ACCUMULATOR_MS)
     parser.add_argument("--evd-beta", type=float, default=BETA)
@@ -341,6 +344,11 @@ def main():
         parser.error("--tau-lr must be >= 0 and --tau-clamp needs 0 < low < high")
     if args.no_hidden and "hidden" in args.tau_layers:
         parser.error("--tau-layers hidden needs the hidden layer")
+    if args.adapt_beta < 0 or args.adapt_tau_ms <= 0:
+        parser.error("--adapt-beta must be >= 0 and --adapt-tau-ms > 0")
+    if args.adapt_beta > 0 and (args.no_hidden or args.subtract_reset
+                                or "hidden" in args.tau_layers):
+        parser.error("--adapt-beta needs the hidden layer, the plain reset and no hidden tau")
     augment = args.aug_shift_px > 0 or args.aug_rotate_deg > 0 or args.aug_zoom != (1.0, 1.0)
 
     np.random.seed(args.seed)
@@ -424,6 +432,7 @@ def main():
         hidden=not args.no_hidden, tau_mem_ms=args.tau_mem_ms, tau_syn_ms=args.tau_syn_ms,
         synapse=args.synapse, subtract_reset=args.subtract_reset, readout=args.readout,
         spiking_weight_sd=args.spiking_weight_sd, recurrent_weight_sd=args.recurrent_weight_sd,
+        adapt_beta=args.adapt_beta, adapt_tau_ms=args.adapt_tau_ms,
         evd_params=evd_params,
         aug_shift_px=args.aug_shift_px, aug_zoom=args.aug_zoom,
         aug_rotate_deg=args.aug_rotate_deg,
@@ -438,7 +447,7 @@ def main():
                             args.tau_mem_ms, args.tau_syn_ms, args.spiking_weight_sd,
                             args.channels, args.synapse, args.subtract_reset, args.readout,
                             input_channels(args.encoding, args.count_levels),
-                            args.recurrent_weight_sd)
+                            args.recurrent_weight_sd, args.adapt_beta, args.adapt_tau_ms)
     print("Layers: " + ", ".join(f"{p.name} {p.shape}" for p in network.populations))
     print("Connections: " + ", ".join(c.name for c in network.connections))
     input_pop, output_pop = network.populations[0], network.populations[-1]

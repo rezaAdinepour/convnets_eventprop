@@ -102,7 +102,9 @@ def main():
                             subtract_reset=config["subtract_reset"], readout=config["readout"],
                             input_channels=input_channels(
                                 config["encoding"], config.get("count_levels", COUNT_LEVELS)),
-                            recurrent_weight_sd=config["recurrent_weight_sd"])
+                            recurrent_weight_sd=config["recurrent_weight_sd"],
+                            adapt_beta=config.get("adapt_beta", 0.0),
+                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0))
     connections = [c.name for c in network.connections]
     input_pop, output_pop = network.populations[0], network.populations[-1]
     os.chdir(work_dir)

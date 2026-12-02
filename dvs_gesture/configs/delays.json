@@ -1,0 +1,8 @@
+{
+  "base": "base.json",
+  "delay_layers": ["output"],
+  "runs": {
+    "delay_output_seed1": {"seed": 1},
+    "delay_output_seed2": {"seed": 2}
+  }
+}
