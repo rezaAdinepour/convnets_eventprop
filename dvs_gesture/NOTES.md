@@ -1183,3 +1183,31 @@ Seed 3 (last-20-epoch mean validation correct):
 * 24/24/16 is never clearly worse and gains 3.4 points on fold 1, so it goes into the final
   models (`configs/final_width.json`: all 23 training subjects, 200 epochs, batch 16, seeds 1-6),
   about 6.5 h per seed. The 16/16/8 final models (seeds 1-6) are the comparison on test.
+
+## Test: final models with 24/24/16 (`configs/final_width.json`, seeds 1-6, epoch 199)
+
+`ensemble.py ... --test --swa-epochs 0` (log `Experiments/test_ensemble_width_seeds1-6.log`,
+readouts in `Experiments/dvs_gesture_test_ensemble_width_seeds1-6/readouts.npz`). 264 test
+recordings; the 16/16/8 final models (`final_aug` seeds 1-6) for comparison:
+
+| Seed | 16/16/8 | 24/24/16 | Difference |
+|---|---|---|---|
+| 1 | 224 | 227 | +3 |
+| 2 | 224 | 221 | -3 |
+| 3 | 219 | 227 | +8 |
+| 4 | 222 | 226 | +4 |
+| 5 | 224 | 224 | 0 |
+| 6 | 216 | 220 | +4 |
+| Single model, mean | 221.5 (83.9% +- 1.3) | 224.2 (84.9% +- 1.2) | +2.7 (+1.0 points) |
+| Ensemble of 6 | 233 (88.3%) | 233 (88.3%) | 0 |
+
+* Single models gain 1.0 test point, in line with validation (+1.2 points over both folds); five
+  of six seeds are equal or better.
+* The ensemble does not improve: the ensemble adds 3.4 points to the wider models against
+  4.4 to the narrower ones, so the wider models are more alike and part of the single-model
+  gain is what the ensemble already gave.
+* The errors move. Subject 25, the hardest, rises from 13.7 to 17.2 of 22 per single model
+  (ensemble 15 -> 19), subject 29 falls from 51.2 to 47.8 of 55 (ensemble 54 -> 49). Air guitar
+  rises (ensemble 13 -> 17), left arm cw too (21 -> 24); "other gestures" falls (24 -> 19).
+  Hand clapping, air drums and air guitar remain the weakest classes (15-18 of 24 in the
+  ensemble).

@@ -6,10 +6,10 @@ surrogate-gradient model of Arfa et al. (2025); the training here is EventProp.
 
 Test accuracy (264 recordings, trained on all 23 training subjects, last epoch):
 
-| | Test |
-|---|---|
-| Single model, 6 seeds | 83.9% ± 1.3 |
-| Ensemble of the 6 seeds (mean softmax) | 88.3% |
+| Conv channels | 16/16/8 (`final.json`) | 24/24/16 (`final_width.json`) |
+|---|---|---|
+| Single model, 6 seeds | 83.9% ± 1.3 | 84.9% ± 1.2 |
+| Ensemble of the 6 seeds (mean softmax) | 88.3% | 88.3% |
 
 The full history of experiments is in [NOTES.md](NOTES.md).
 
