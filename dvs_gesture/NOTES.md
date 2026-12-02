@@ -1295,3 +1295,17 @@ The earlier `reg_target` 200 run (all layers, hidden included) doubled every lay
 accuracy, so it does not separate the conv layers from `hidden`.
 
 Every run now also draws `figures/silent_gradients.png` from `adjoint_limits.csv`.
+
+### Very high rates (`configs/high_rate.json`)
+
+Thomas (2 Dec): the surrogate-gradient network of Arfa et al. runs at very high rates (its
+spiking outputs fire at about every time step, as their count loss asks for 80% of steps on
+the correct class), so EventProp should be tried far above our rates, as a data point even if
+we would not deploy it there. Our `reg_target` 200 (all layers, 2x) lost accuracy, but the
+effect may be non-linear. Our output layer is a non-spiking leaky integrator, and mlGeNN's
+EventProp has no spike-count readout, so only the spiking layers can follow.
+
+Runs (24/24/16, batch 16, `max_spikes` 8000, so no ring overflow even at one spike per step;
+seed 1 first): every spiking layer at 1000 or 2000 spikes per neuron per 4 s trial (250 and
+500 Hz, 10-20x now), and 1000 with doubled initial weight sd (1.875) so the network starts
+near that regime instead of being pulled there by the regulariser.

@@ -81,6 +81,7 @@ are trained one after another.
 | `adapt.json` | Adaptive threshold in the hidden layer, tau_adapt 500 or 2000 ms |
 | `delays.json` | Learned delays on the hidden -> output connection |
 | `conv_activity.json` | Higher spike target for conv1-conv3 only (24/24/16), so more conv neurons get a gradient |
+| `high_rate.json` | All spiking layers at 1000 or 2000 spikes per neuron per trial (250-500 Hz), optionally with doubled initial weights |
 
 A new experiment is a new file, for example `configs/my_test.json`:
 
