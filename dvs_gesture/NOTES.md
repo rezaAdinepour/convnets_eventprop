@@ -1280,3 +1280,18 @@ sub-threshold neurons). `adjoint_limits.csv` (`zero_fraction`, mean over batches
 
 Many silent conv neurons sit where nothing moves, so this overstates the loss per filter, but
 the early layers learn from a minority of (neuron, example) pairs.
+
+### Silent-neuron gradients (`configs/conv_activity.json`)
+
+Hypothesis: the conv layers learn poorly because most (neuron, example) pairs give them no
+EventProp gradient. If so, more conv activity should lower `zero_fraction` in conv1-conv3 and
+raise validation accuracy. `--reg-target-conv` gives conv1-conv3 their own SpikeCount target
+(mlGeNN accepts a regulariser per population; it overrides `all_hidden_populations`), while
+`hidden` stays at 100. Runs at 24/24/16, batch 16, `max_spikes` 8000 (overflow-proof), targets
+200 and 400, seeds 1 and 2, against `width_24_seed1/2` (131.9, 131.7; conv1/conv2/conv3
+zero fractions 60/50/25% at epoch 99).
+
+The earlier `reg_target` 200 run (all layers, hidden included) doubled every layer and lost
+accuracy, so it does not separate the conv layers from `hidden`.
+
+Every run now also draws `figures/silent_gradients.png` from `adjoint_limits.csv`.

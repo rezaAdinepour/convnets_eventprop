@@ -1,0 +1,12 @@
+{
+  "base": "base.json",
+  "channels": [24, 24, 16],
+  "batch_size": 16,
+  "max_spikes": 8000,
+  "runs": {
+    "conv_target_200_seed1": {"reg_target_conv": 200, "seed": 1},
+    "conv_target_400_seed1": {"reg_target_conv": 400, "seed": 1},
+    "conv_target_200_seed2": {"reg_target_conv": 200, "seed": 2},
+    "conv_target_400_seed2": {"reg_target_conv": 400, "seed": 2}
+  }
+}

@@ -52,6 +52,7 @@ Each run gets its own folder, `results/dvs_gesture_<date>_<time>_<run>/`:
 | `figures/weight_change.png` | How far each layer's weights move from their initial values |
 | `figures/conv1_filters.png` | Our conv1 filters matched one-to-one to those of Arfa et al., with their cosine similarity |
 | `figures/tau.png` | Only with `tau_layers`: tau_mem across neurons over training, initial and final histograms |
+| `figures/silent_gradients.png` | Share of (neuron, example) pairs per layer that get no EventProp gradient (the neuron did not spike) |
 | `run_config.json` | Every setting of the run |
 | `metrics.csv`, `spikes.csv`, `adjoint_limits.csv` | Per-epoch logs |
 | `checkpoints/` | Weights before training and after every epoch |
@@ -79,6 +80,7 @@ are trained one after another.
 | `width.json` | Wider conv layers, 24/24/16 or 32/32/16 channels (batch 16) |
 | `adapt.json` | Adaptive threshold in the hidden layer, tau_adapt 500 or 2000 ms |
 | `delays.json` | Learned delays on the hidden -> output connection |
+| `conv_activity.json` | Higher spike target for conv1-conv3 only (24/24/16), so more conv neurons get a gradient |
 
 A new experiment is a new file, for example `configs/my_test.json`:
 

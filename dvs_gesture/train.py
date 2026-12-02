@@ -250,6 +250,8 @@ def main():
     parser.add_argument("--grad-limit", type=float, default=GRAD_LIMIT)
     parser.add_argument("--reg-target", type=float, default=REG_TARGET,
                         help="spikes per neuron per trial")
+    parser.add_argument("--reg-target-conv", type=float, default=None,
+                        help="own target for conv1-conv3 (default: --reg-target)")
     parser.add_argument("--reg-strength", type=float, nargs=2, default=REG_STRENGTH,
                         metavar=("BELOW", "ABOVE"))
     length = parser.add_mutually_exclusive_group()
@@ -344,6 +346,8 @@ def main():
         parser.error("--tau-lr must be >= 0 and --tau-clamp needs 0 < low < high")
     if args.no_hidden and "hidden" in args.tau_layers:
         parser.error("--tau-layers hidden needs the hidden layer")
+    if args.reg_target_conv is not None and args.reg_target_conv <= 0:
+        parser.error("--reg-target-conv must be > 0")
     if args.adapt_beta < 0 or args.adapt_tau_ms <= 0:
         parser.error("--adapt-beta must be >= 0 and --adapt-tau-ms > 0")
     if args.adapt_beta > 0 and (args.no_hidden or args.subtract_reset
@@ -422,6 +426,7 @@ def main():
         example_timesteps=example_timesteps,
         input_buffer=input_buffer, batch_size=args.batch_size, max_spikes=args.max_spikes,
         grad_limit=args.grad_limit, reg_target=args.reg_target,
+        reg_target_conv=args.reg_target_conv,
         reg_strength=args.reg_strength, seed=args.seed, train_all=args.train_all,
         val_subjects=args.val_subjects,
         lambda_epochs=args.lambda_epochs, delay_layers=args.delay_layers,
@@ -460,7 +465,8 @@ def main():
     compiled = compile_for_training(network, example_timesteps, args.grad_limit,
                                     args.reg_strength, args.reg_target, args.seed,
                                     args.delay_lr, args.lr, args.output_lr_factor,
-                                    args.batch_size, args.max_spikes, tau_pops, args.tau_lr)
+                                    args.batch_size, args.max_spikes, tau_pops, args.tau_lr,
+                                    args.reg_target_conv)
 
     metrics_log = CSVLog("metrics.csv", ["epoch", "train_correct", "train_total", "train_loss",
                                          "val_correct", "val_total", "seconds", "lr"])

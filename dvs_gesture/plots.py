@@ -97,7 +97,8 @@ def plot_training(run_dir, output):
     plt.close(fig)
 
 
-def plot_activity(runs, output, trial_ms=4000.0, title="", reg_target=None, split="validation"):
+def plot_activity(runs, output, trial_ms=4000.0, title="", reg_target=None, split="validation",
+                  conv_target=None):
     # runs: {legend label: spikes.csv rows}
     first = next(iter(runs.values()))
     layers = list(dict.fromkeys(r["layer"] for r in first))
@@ -117,8 +118,11 @@ def plot_activity(runs, output, trial_ms=4000.0, title="", reg_target=None, spli
                 for p in ("p5_per_neuron", "p95_per_neuron"):
                     ax.plot(epoch, [float(r[p]) * to_hz for r in sel], color=colors[label],
                             linestyle="--", linewidth=0.7)
-        if reg_target is not None:
-            ax.axhline(reg_target * to_hz, color="black", linestyle=":", linewidth=1)
+        target = reg_target
+        if conv_target is not None and layer.startswith("conv"):
+            target = conv_target
+        if target is not None:
+            ax.axhline(target * to_hz, color="black", linestyle=":", linewidth=1)
         ax.set_title(layer_title(layer))
         ax.set_xlabel("Epoch")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
@@ -179,6 +183,24 @@ def plot_weight_change(rows, output):
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.savefig(output, dpi=200)
+    plt.close(fig)
+
+
+def plot_silent(rows, output):
+    # EventProp gives a neuron no gradient from an example it does not spike in
+    layers = list(dict.fromkeys(r["layer"] for r in rows))
+    fig, ax = plt.subplots(figsize=(5, 3.4))
+    for layer in layers:
+        sel = [r for r in rows if r["layer"] == layer]
+        ax.plot([int(r["epoch"]) for r in sel],
+                [100 * float(r["zero_fraction"]) for r in sel], label=layer_title(layer))
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("No gradient (% of neuron, example)")
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set_ylim(0, 100)
+    ax.legend(frameon=False)
+    fig.tight_layout()
     fig.savefig(output, dpi=200)
     plt.close(fig)
 
@@ -316,7 +338,9 @@ def make_figures(run_dir):
     split = "validation" if any(r["split"] == "validation" for r in spikes) else "train"
     plot_activity({run_label(config): spikes}, out / "activity.png",
                   config["example_timesteps"], f"Spike rate per layer, {split} set",
-                  config.get("reg_target"), split)
+                  config.get("reg_target"), split, config.get("reg_target_conv"))
+    if (run_dir / "adjoint_limits.csv").exists():
+        plot_silent(read_csv(run_dir / "adjoint_limits.csv"), out / "silent_gradients.png")
     plot_weight_change(weight_change(run_dir), out / "weight_change.png")
     if (run_dir / "tau.csv").exists():
         plot_tau(run_dir, out / "tau.png")

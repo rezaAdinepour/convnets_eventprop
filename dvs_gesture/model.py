@@ -127,8 +127,15 @@ def compile_for_training(network, example_timesteps, grad_limit=GRAD_LIMIT,
                          reg_strength=REG_STRENGTH, reg_target=REG_TARGET, seed=SEED,
                          delay_learning_rate=DELAY_LEARNING_RATE,
                          learning_rate=LEARNING_RATE, output_lr_factor=1.0,
-                         batch_size=BATCH_SIZE, max_spikes=MAX_SPIKES, tau_pops=(), tau_lr=0.0):
-    regulariser = SpikeCount(strength=reg_strength, target=reg_target)
+                         batch_size=BATCH_SIZE, max_spikes=MAX_SPIKES, tau_pops=(), tau_lr=0.0,
+                         conv_reg_target=None):
+    regularisers = {"all_hidden_populations": SpikeCount(strength=reg_strength,
+                                                         target=reg_target)}
+    # conv layers can get their own spike target
+    if conv_reg_target is not None:
+        for pop in network.populations:
+            if pop.name.startswith("conv"):
+                regularisers[pop] = SpikeCount(strength=reg_strength, target=conv_reg_target)
     compiler = EventPropCompiler(
         example_timesteps=example_timesteps,
         losses=SparseCategoricalCrossentropy(record_key="loss"),
@@ -145,7 +152,7 @@ def compile_for_training(network, example_timesteps, grad_limit=GRAD_LIMIT,
     for pop in tau_pops:
         optimisers[pop] = {"tau_mem": Adam(alpha=tau_lr)}
     return compiler.compile(network, name="dvs_gesture_train", optimisers=optimisers,
-                            regularisers={"all_hidden_populations": regulariser})
+                            regularisers=regularisers)
 
 
 def compile_for_inference(network, example_timesteps, seed=SEED):
