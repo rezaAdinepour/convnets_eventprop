@@ -1309,3 +1309,22 @@ Runs (24/24/16, batch 16, `max_spikes` 8000, so no ring overflow even at one spi
 seed 1 first): every spiking layer at 1000 or 2000 spikes per neuron per 4 s trial (250 and
 500 Hz, 10-20x now), and 1000 with doubled initial weight sd (1.875) so the network starts
 near that regime instead of being pulled there by the regulariser.
+
+Added `rate_3500_w2_seed1`: 3500 spikes per neuron per trial is close to one spike every
+step (the trial has 3999), the regime Thomas describes for the outputs of Arfa et al.
+
+### Silent-neuron gradients: result
+
+Conv-only spike targets lose accuracy and barely touch the silent fraction (validation, mean of
+the last 20 epochs, of 143; zero fraction conv1/conv2/conv3/hidden at epoch 99):
+
+| Run | Seed 1 | Seed 2 | Zero fraction (seed 1) |
+|---|---|---|---|
+| `width_24` (reference) | 131.9 | 131.7 | 60 / 50 / 25 / 5% |
+| `conv_target_200` | 125.8 (-6.1) | 120.2 (-11.5) | 56 / 48 / 22 / 13% |
+| `conv_target_400` | 122.9 (-9.0) | 126.8 (-4.9) | 50 / 43 / 18 / 25% |
+
+Train accuracy falls too (82 / 81% -> 73-77%). Doubling or quadrupling the conv rate removes at
+most 10 points of the silent fraction, so conv silence comes mostly from input positions without
+events, which a regulariser cannot change, and the extra conv activity leaves more hidden
+neurons silent. Rejected.

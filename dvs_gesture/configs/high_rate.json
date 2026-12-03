@@ -6,6 +6,7 @@
   "runs": {
     "rate_1000_seed1": {"reg_target": 1000, "seed": 1},
     "rate_2000_seed1": {"reg_target": 2000, "seed": 1},
-    "rate_1000_w2_seed1": {"reg_target": 1000, "spiking_weight_sd": 1.875, "seed": 1}
+    "rate_1000_w2_seed1": {"reg_target": 1000, "spiking_weight_sd": 1.875, "seed": 1},
+    "rate_3500_w2_seed1": {"reg_target": 3500, "spiking_weight_sd": 1.875, "seed": 1}
   }
 }
