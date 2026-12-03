@@ -1339,3 +1339,13 @@ unchanged (60 / 47 / 25 / 12%).
 The regulariser cannot wake a silent neuron: mlGeNN adds `drive_reg` to the adjoint jump at
 each spike (`event_prop_compiler.py`, adjoint jumps), so a neuron that never fires gets no
 regulariser gradient either. Only weight changes driven through other neurons can make it fire.
+
+`rate_1000_w2_seed1` smoke (`20261203_233550`, 2 epochs): the network reaches the high-rate
+regime and learns as fast as the normal one at first. Epoch 1, train spikes per neuron
+conv1/conv2/conv3/hidden 95 / 526 / 701 / 867 (max 3995 of 3999 steps) against 29 / 44 / 42 / 114
+for `width_24_seed1`; train 165 vs 176 of 934, validation 46 vs 45 of 143. The zero fraction stays
+high (55 / 39 / 27 / 24%): some neurons fire almost every step while others are silent for whole
+examples, so higher rates do not remove the silent pairs. An epoch takes 11 min (76 s normally).
+
+The full config would take days, so the comparison is one 40-epoch run of `rate_1000_w2_seed1`
+against `width_24_seed1` also at 40 epochs (same cosine schedule).
