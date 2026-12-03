@@ -47,7 +47,13 @@ def load_dataset(data_root: Path, train: bool):
     folder = data_root / "DVSGesture" / ("ibmGestureTrain" if train else "ibmGestureTest")
     if not folder.is_dir():
         print(f"{folder} not found, downloading DVS Gesture to {data_root}")
-    return DVSGesture(save_to=str(data_root), train=train)
+    try:
+        return DVSGesture(save_to=str(data_root), train=train)
+    except Exception as error:
+        # figshare often answers scripts with a bot check
+        raise RuntimeError(f"Could not download DVS Gesture: {error}. Download "
+                           f"{DVSGesture.train_filename} and {DVSGesture.test_filename} in a "
+                           f"browser (see README) into {data_root / 'DVSGesture'}") from error
 
 
 def split_train_validation(dataset, subjects=VALIDATION_SUBJECTS):
