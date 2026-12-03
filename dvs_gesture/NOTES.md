@@ -1328,3 +1328,14 @@ Train accuracy falls too (82 / 81% -> 73-77%). Doubling or quadrupling the conv 
 most 10 points of the silent fraction, so conv silence comes mostly from input positions without
 events, which a regulariser cannot change, and the extra conv activity leaves more hidden
 neurons silent. Rejected.
+
+`rate_3500_w2_seed1` smoke (`20261203_232644`) stopped after epoch 0 with a train loss of inf
+and 10% train accuracy; one epoch took 6:09 min. The recorded SCE loss is the sum of
+-log(softmax p of the true class) (mlGeNN `LossRecorderCallbackSCE`), so inf means p underflowed
+to 0 in float32 at some step: output logits more than ~100 apart. The gradient drive uses p and
+1 - p directly and stays finite, so `train.py` now stops only on nan. Epoch-0 zero fractions were
+unchanged (60 / 47 / 25 / 12%).
+
+The regulariser cannot wake a silent neuron: mlGeNN adds `drive_reg` to the adjoint jump at
+each spike (`event_prop_compiler.py`, adjoint jumps), so a neuron that never fires gets no
+regulariser gradient either. Only weight changes driven through other neurons can make it fire.

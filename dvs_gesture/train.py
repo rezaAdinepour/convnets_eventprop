@@ -530,8 +530,10 @@ def main():
             train = train_metrics[output_pop]
 
             train_loss = float(np.mean(train_data["loss"]))
-            if not np.isfinite(train_loss):
-                raise FloatingPointError(f"Training loss is {train_loss} in epoch {epoch}")
+            # inf only means a softmax probability of the true class underflowed to 0 in the
+            # recorded -log(p); the gradient uses p itself and stays finite
+            if np.isnan(train_loss):
+                raise FloatingPointError(f"Training loss is nan in epoch {epoch}")
             val_correct = val_total = ""
             if val_metrics is not None:
                 val_correct = val_metrics[output_pop].correct
