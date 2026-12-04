@@ -1349,3 +1349,26 @@ examples, so higher rates do not remove the silent pairs. An epoch takes 11 min 
 
 The full config would take days, so the comparison is one 40-epoch run of `rate_1000_w2_seed1`
 against `width_24_seed1` also at 40 epochs (same cosine schedule).
+
+### Very high rates: result
+
+40 epochs each, seed 1, same cosine schedule (`20261203_235511_rate_1000_w2_seed1`,
+`20261204_082721_width_24_seed1`):
+
+| | `rate_1000_w2` | `width_24` |
+|---|---|---|
+| Validation, mean of the last 20 epochs (of 143) | 77.0 (53.9%) | 119.8 (83.7%) |
+| Best validation | 82 (epoch 21) | 122 (epoch 25) |
+| Train, mean of the last 20 epochs | 39.3% | 71.5% |
+| Train spikes per neuron, epoch 39 (conv1/conv2/conv3/hidden) | 419 / 553 / 874 / 950 | 47 / 56 / 81 / 95 |
+| Zero fraction, epoch 39 | 32 / 24 / 9 / 9% | 61 / 54 / 30 / 10% |
+| Adjoint limit, epoch 39 (conv1) | 1.0e-3 | 4.2e-5 |
+| Seconds per epoch | ~830 | ~91 |
+
+EventProp at 10-20x our rates learns much worse: train accuracy plateaus near 37% from epoch 9
+on, so it is an optimisation failure, not overfitting. Unlike the surrogate-gradient network of
+Arfa et al., EventProp does not work in their high-rate regime.
+
+It also halves the silent (neuron, example) pairs in the conv layers while accuracy drops by
+30 points, so silent neurons getting no gradient is not what holds the network back. Together
+with `conv_activity`, this rejects the silent-gradient hypothesis.
