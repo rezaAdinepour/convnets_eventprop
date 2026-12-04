@@ -1397,3 +1397,36 @@ hidden 0.92, output 1.00). The earlier grad limit 100 vs 1000 runs (`20261122_*`
 tau_mem 20 ms and 16/16/8, and the 2000 ms lambda diagnosis found few clipped jumps there.
 
 `configs/clip.json`: `best.json` with the clipping off (`grad_limit` 1e9).
+
+Full check (`gradient_check_20261204_094452_..._width_24_seed1_epoch99`, 128 recordings, steps
+0.1/0.3/1/3%, 4 halves and 4 random directions per layer; loss 0.419328, same as mlGeNN's):
+
+| | conv1 | conv2 | conv3 | hidden | output |
+|---|---|---|---|---|---|
+| Cosine, clipped vs unclipped gradient | 0.29 | 0.58 | 0.53 | 0.89 | 1.00 |
+| FD / EventProp along the gradient, steps 0.1/0.3/1/3% | 12.0 / -7.7 / -2.9 / -0.7 | -2.4 / -0.6 / 0.4 / 10.1 | 7.0 / 2.5 / 0.2 / 13.9 | 19.2 / 18.7 / 18.4 / 17.7 | 1.06 / 1.10 / 1.10 / 1.12 |
+| r over all directions, no clip | -0.03 / -0.67 / -0.25 / -0.03 | -0.26 / -0.52 / -0.46 / 0.90 | 0.88 / 0.81 / 0.29 / 0.45 | 1.00 at every step | 1.00 at every step |
+
+* Output: right (FD/EP 1.06-1.12, stable), so the check itself works.
+* Hidden: right direction at every step, but 18-20x too small. With Adam a constant scale per
+  layer barely matters, except against the regulariser, which is added to the same gradient.
+  r is dominated by the gradient and half directions; random directions give 20-60x.
+* Conv: no stable relation at all. The ratio changes sign with the step and the correlation
+  over directions is near zero or negative for conv1 and conv2. The random-direction finite
+  differences are 40-150x what EventProp predicts and shrink as the step grows, which is what
+  loss jumps from spikes being added, deleted or moving by a time step look like. Shared conv
+  weights move many spikes at once. This is the spike deletion problem of Nowotny et al.
+  (arXiv 2212.01232): the exact gradient says nothing about spikes appearing or disappearing.
+
+### No adjoint clipping (`configs/clip.json`, `20261204_101150_no_clip_seed1`)
+
+| | `width_24_seed1` (grad_limit 200) | `no_clip_seed1` (1e9) |
+|---|---|---|
+| Validation, mean of the last 20 epochs (of 143) | 131.9 | 131.9 |
+| Best validation | 136 (epoch 73) | 134 (epoch 52) |
+| Train, mean of the last 20 epochs | 82.0% | 81.9% |
+
+The curves differ epoch by epoch, so the setting was applied (the logged limit is ~200 instead of
+~4e-5), but the result is the same. Clipping changes the conv gradients a lot and the accuracy
+not at all, which fits the check: the conv gradients carry little information about the loss
+with or without clipping. Rejected; `grad_limit` stays 200.
