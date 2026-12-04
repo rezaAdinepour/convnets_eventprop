@@ -1541,3 +1541,11 @@ alone has 95.1%). Hidden activity is unchanged (about 94 spikes per neuron per t
 recording at epoch 50, no silent neurons). Not decided yet: `hidden_512_seed2` and
 `hidden_512_fold2_seed1/2` against `width_24_seed2` (92.1%) and `width_24_fold2_seed1/2`
 (86.1%, 86.7%).
+
+Training accuracy without augmentation (`evaluate.py --train`, epoch 99): **89.7%** against
+90.2% with 256 hidden neurons. Per class: clapping 60% (64%), other 75% (75%), air drums 82%
+(84%), air guitar 88% (88%), arm roll 93% (93%), the rest 95-100%. Clapping still goes to air
+guitar, air drums and arm roll, and air drums to arm roll. The lowest subjects are again 12, 6,
+4 and 15. So twice the hidden neurons does not fit the training set any better: neither conv
+width nor hidden width is what limits the fit, and the validation gain above is most likely
+seed noise.
