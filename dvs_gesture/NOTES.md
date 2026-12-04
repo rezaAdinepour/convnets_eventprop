@@ -1523,3 +1523,20 @@ be combined over time, and it has never been wider than 256. `--hidden-size 512`
 weight sd is scaled by sqrt(256/512) so the output drive at the start is the same. Everything
 else is `best.json`. Compare with `width_24_seed1`: validation 92.2%, train without
 augmentation 90.2% (`evaluate.py --train`).
+
+`hidden_512_seed1` (`20261204_175450_hidden_512_seed1`, 95 s per epoch, as 256):
+
+| | `width_24_seed1` (256) | `hidden_512_seed1` |
+|---|---|---|
+| Validation, mean of the last 20 epochs | 92.2% | 93.3% |
+| Best validation | 95.1% (epoch 73) | 94.4% (epoch 74) |
+| Train (augmented), mean of the last 20 epochs | 82.0% | 83.3% |
+| Train loss, epochs 91-100 | 0.614 | 0.561 |
+
+512 is ahead of 256 in most 10-epoch windows (validation +4.0 points in epochs 11-20, +0.6 to
++1.2 from epoch 70 on) and its training loss is lower throughout. The gain is +1.5 recordings
+(+1.1 points), below the +2 of the rule and well inside the seed spread (`width_24_seed3`
+alone has 95.1%). Hidden activity is unchanged (about 94 spikes per neuron per training
+recording at epoch 50, no silent neurons). Not decided yet: `hidden_512_seed2` and
+`hidden_512_fold2_seed1/2` against `width_24_seed2` (92.1%) and `width_24_fold2_seed1/2`
+(86.1%, 86.7%).

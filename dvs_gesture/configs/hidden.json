@@ -1,6 +1,9 @@
 {
   "base": "best.json",
   "runs": {
-    "hidden_512_seed1": {"hidden_size": 512, "seed": 1}
+    "hidden_512_seed1": {"hidden_size": 512, "seed": 1},
+    "hidden_512_seed2": {"hidden_size": 512, "seed": 2},
+    "hidden_512_fold2_seed1": {"hidden_size": 512, "val_subjects": [1, 2, 3], "seed": 1},
+    "hidden_512_fold2_seed2": {"hidden_size": 512, "val_subjects": [1, 2, 3], "seed": 2}
   }
 }
