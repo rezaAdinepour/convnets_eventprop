@@ -1474,3 +1474,23 @@ unchanged, and the spatial augmentation is applied afterwards. The paper adds as
 there are recordings and halves the epochs; replacing half keeps the same share of blends with
 our epoch length, schedule and number of updates. `blend_0.5_seed1/2` compare with
 `width_24_seed1/2` (131.9 and 131.7 of 143).
+
+Result (`20261204_144738_blend_0.5_seed1`):
+
+| | `width_24_seed1` | `blend_0.5_seed1` |
+|---|---|---|
+| Validation, mean of the last 20 epochs (of 143) | 131.9 | 129.1 (-2.8) |
+| Previous 20 epochs | 132.0 | 128.8 (-3.2) |
+| Best validation | 136 (epoch 73) | 131 (epoch 66) |
+| Validation at epochs 9/19/.../99 | 104/112/120/127/132/130/131/133/131/133 | 98/112/121/125/129/129/127/131/128/129 |
+| Train, mean of the last 20 epochs | 82.0% | 82.9% |
+| Minutes | 157 | 163 |
+
+Blend is behind in every 20-epoch window from epoch 40 on, by about 3 recordings, so it is
+rejected (one seed). Training accuracy on the blended data is no lower, so the blends are not
+harder to fit; they just do not transfer to new subjects. Activity is unchanged.
+
+The source of Shoesmith et al. (`classifier/classifier.py`, class `Blend`, commit `c5ae132`)
+matches ours except that it adds one blend per recording (and halves the epochs) and moves both
+recordings halfway towards each other, where we replace half and move the second one onto the
+first.
