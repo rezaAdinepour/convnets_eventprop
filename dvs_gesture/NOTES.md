@@ -1494,3 +1494,24 @@ The source of Shoesmith et al. (`classifier/classifier.py`, class `Blend`, commi
 matches ours except that it adds one blend per recording (and halves the epochs) and moves both
 recordings halfway towards each other, where we replace half and move the second one onto the
 first.
+
+### Training accuracy without augmentation (`evaluate.py --train`)
+
+The logged training accuracy is on the augmented recordings of each epoch, so it says little
+about fitting. `width_24_seed1`, epoch 99, on its 934 training recordings without augmentation:
+**90.2%**, below its validation (92.2% last-20 mean). The network underfits its own training
+set. Before augmentation (`combo_seed1`, 16/16/8) it reached 91% train, and 32/32/16 is not
+better than 24/24/16, so more conv capacity does not fix it either.
+
+| Class | Train correct | Main confusion |
+|---|---|---|
+| Hand clapping | 64% | air guitar, air drums, arm roll |
+| Other gestures | 75% | air drums, clapping |
+| Air drums | 84% | arm roll |
+| Air guitar | 88% | |
+| Arm roll | 93% | |
+| The six arm and hand rotations and waves | 94-100% | |
+
+Per subject 73-100% (subjects 12, 6, 4 and 15 lowest). The training errors are the same
+rhythm gestures that fail on the test set, so those are not an overfitting problem: the network
+does not learn them even on the training subjects.
