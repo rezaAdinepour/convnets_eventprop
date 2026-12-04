@@ -1439,3 +1439,23 @@ values (`--freeze conv1 conv2 conv3`, Adam lr 0 for those connections, so they a
 checkpointed and the backward pass is unchanged). Only hidden and output learn. The spike
 regulariser still acts on the conv layers but cannot change them, so their rates stay at the
 start values. Compare with `width_24_seed1` (131.9/143, train 82.0%).
+
+Result (`20261204_132915_freeze_conv_seed1`; the conv checkpoints of epochs 0 and 99 are
+byte-identical, and the validation conv rates are the same in every epoch):
+
+| | `width_24_seed1` | `freeze_conv_seed1` |
+|---|---|---|
+| Validation, mean of the last 20 epochs (of 143) | 131.9 (92.2%) | 120.3 (84.1%) |
+| Best validation | 136 (epoch 73) | 124 (epoch 43) |
+| Train, mean of the last 20 epochs | 82.0% | 80.0% |
+| Validation at epochs 9/19/29/39/49/59/79/99 | 104/112/120/127/132/130/133/133 | 102/114/114/118/124/116/121/120 |
+| Train spikes per neuron, epoch 99 (conv1/conv2/conv3/hidden) | 48 / 61 / 83 / 95 | 16 / 13 / 43 / 94 |
+
+* Training the conv layers is worth 11.6 recordings (8 points) of validation, so the conv
+  gradients do carry useful information, even though at epoch 99 they do not follow the finite
+  differences.
+* The gain is almost all generalisation: train accuracy differs by only 2 points. With random
+  conv filters, hidden and output fit the training set nearly as well but transfer worse.
+* The curves match until about epoch 20 and separate between epochs 20 and 50.
+* Confound: the trained conv layers also fire 3-5x more (the regulariser pulls them towards
+  100 spikes), and the frozen ones cannot. Part of the gap may be rate, not learned features.
