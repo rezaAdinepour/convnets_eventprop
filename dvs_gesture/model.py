@@ -128,7 +128,7 @@ def compile_for_training(network, example_timesteps, grad_limit=GRAD_LIMIT,
                          delay_learning_rate=DELAY_LEARNING_RATE,
                          learning_rate=LEARNING_RATE, output_lr_factor=1.0,
                          batch_size=BATCH_SIZE, max_spikes=MAX_SPIKES, tau_pops=(), tau_lr=0.0,
-                         conv_reg_target=None):
+                         conv_reg_target=None, frozen=()):
     regularisers = {"all_hidden_populations": SpikeCount(strength=reg_strength,
                                                          target=reg_target)}
     # conv layers can get their own spike target
@@ -146,6 +146,10 @@ def compile_for_training(network, example_timesteps, grad_limit=GRAD_LIMIT,
     if output_lr_factor != 1.0:
         output = next(c for c in network.connections if c.target().name == "output")
         optimisers[output] = {"weight": Adam(alpha=learning_rate * output_lr_factor)}
+    # frozen layers keep their start weights; lr 0 so they are still checkpointed
+    for connection in network.connections:
+        if connection.target().name in frozen:
+            optimisers[connection] = {"weight": Adam(alpha=0.0)}
     for connection in delay_connections(network):
         optimisers.setdefault(connection, {})["delay"] = Adam(alpha=delay_learning_rate)
     # per-neuron tau_mem; lr 0 keeps it fixed but still checkpointed

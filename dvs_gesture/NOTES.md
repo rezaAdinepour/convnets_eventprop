@@ -1430,3 +1430,12 @@ The curves differ epoch by epoch, so the setting was applied (the logged limit i
 ~4e-5), but the result is the same. Clipping changes the conv gradients a lot and the accuracy
 not at all, which fits the check: the conv gradients carry little information about the loss
 with or without clipping. Rejected; `grad_limit` stays 200.
+
+### Frozen conv layers (`configs/freeze.json`)
+
+If EventProp's conv gradients carry little information, training the conv layers should add
+little. `freeze_conv_seed1` is `best.json` with the conv1-3 weights kept at their random start
+values (`--freeze conv1 conv2 conv3`, Adam lr 0 for those connections, so they are still
+checkpointed and the backward pass is unchanged). Only hidden and output learn. The spike
+regulariser still acts on the conv layers but cannot change them, so their rates stay at the
+start values. Compare with `width_24_seed1` (131.9/143, train 82.0%).

@@ -296,6 +296,8 @@ def main():
                         help="train on random windows of this length (needs whole recordings)")
     parser.add_argument("--aug-stretch", type=float, nargs=2, default=(1.0, 1.0),
                         metavar=("LOW", "HIGH"), help="random time stretch of the windows")
+    parser.add_argument("--freeze", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
+                        default=[], help="layers whose input weights stay at their start values")
     parser.add_argument("--tau-layers", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
                         default=[], help="layers with their own tau_mem per neuron")
     parser.add_argument("--tau-init", type=float, nargs=2, default=None, metavar=("LOW", "HIGH"),
@@ -409,6 +411,8 @@ def main():
     if augment:
         print(f"Augmentation: shift +-{args.aug_shift_px} px, zoom {args.aug_zoom[0]}-"
               f"{args.aug_zoom[1]}, rotation +-{args.aug_rotate_deg} deg")
+    if args.freeze:
+        print("Frozen (weights stay at their start values): " + ", ".join(args.freeze))
     augment_rng = np.random.default_rng(args.seed)
 
     if 2 * peak_input + 2 > args.max_spikes:
@@ -443,7 +447,7 @@ def main():
         aug_rotate_deg=args.aug_rotate_deg,
         aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
         tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
-        tau_clamp=args.tau_clamp,
+        tau_clamp=args.tau_clamp, freeze=args.freeze,
         config=config_path, run=args.run,
         cache_dir=str(cache_dir) if cache_dir else None), indent=2))
 
@@ -466,7 +470,7 @@ def main():
                                     args.reg_strength, args.reg_target, args.seed,
                                     args.delay_lr, args.lr, args.output_lr_factor,
                                     args.batch_size, args.max_spikes, tau_pops, args.tau_lr,
-                                    args.reg_target_conv)
+                                    args.reg_target_conv, frozen=args.freeze)
 
     metrics_log = CSVLog("metrics.csv", ["epoch", "train_correct", "train_total", "train_loss",
                                          "val_correct", "val_total", "seconds", "lr"])

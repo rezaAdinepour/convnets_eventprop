@@ -109,6 +109,8 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `adapt.json`, `delays.json` | Adaptive threshold; learned delays (not run) |
 | `conv_activity.json` | Higher spike target for the conv layers only |
 | `high_rate.json` | Very high spike rates in every layer |
+| `clip.json` | `best.json` without adjoint clipping |
+| `freeze.json` | `best.json` with the conv weights frozen at their start values |
 
 ## Files
 
