@@ -1533,8 +1533,9 @@ augmentation 90.2% (`evaluate.py --train`).
 | Train (augmented), mean of the last 20 epochs | 82.0% | 83.3% |
 | Train loss, epochs 91-100 | 0.614 | 0.561 |
 
-512 is ahead of 256 in most 10-epoch windows (validation +4.0 points in epochs 11-20, +0.6 to
-+1.2 from epoch 70 on) and its training loss is lower throughout. The gain is +1.5 recordings
+Per 10-epoch window, 512 leads early (validation +4.0 and +4.9 points in epochs 1-20), trails in
+epochs 41-70 (-1.9 to -0.2) and leads again from epoch 71 on (+0.3 to +1.2). Its training loss
+is lower throughout. The gain is +1.5 recordings
 (+1.1 points), below the +2 of the rule and well inside the seed spread (`width_24_seed3`
 alone has 95.1%). Hidden activity is unchanged (about 94 spikes per neuron per training
 recording at epoch 50, no silent neurons). Not decided yet: `hidden_512_seed2` and
