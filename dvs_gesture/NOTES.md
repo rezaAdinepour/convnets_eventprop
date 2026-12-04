@@ -1387,3 +1387,13 @@ It also gets the gradient with the adjoint clipping off. mlGeNN clips every lamb
 `grad_limit` x the mean |lambda_V| of the previous batch (over time, neurons and batch,
 silent neurons included), `abs_sum_reduce_neuron_model_assign` in `event_prop_compiler.py`; we
 train with `grad_limit` 200. The check reports the cosine between both gradients per layer.
+
+Smoke (`gradient_check_20261204_094113_..._width_24_seed1_epoch99`, 16 recordings, one step of
+1%, 3 directions per layer, so only indicative): mlGeNN's own loss record matches ours
+(0.332850). Finite difference / EventProp along the gradient: conv1 -4.1, conv2 3.9, conv3 2.9,
+hidden 31, output 1.13. With clipping at grad_limit 200 the conv gradients are ~10x smaller and
+point elsewhere (cosine with the unclipped gradient conv1 0.24, conv2 0.39, conv3 -0.01,
+hidden 0.92, output 1.00). The earlier grad limit 100 vs 1000 runs (`20261122_*`) were at
+tau_mem 20 ms and 16/16/8, and the 2000 ms lambda diagnosis found few clipped jumps there.
+
+`configs/clip.json`: `best.json` with the clipping off (`grad_limit` 1e9).
