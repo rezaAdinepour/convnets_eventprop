@@ -1459,3 +1459,18 @@ byte-identical, and the validation conv rates are the same in every epoch):
 * The curves match until about epoch 20 and separate between epochs 20 and 50.
 * Confound: the trained conv layers also fire 3-5x more (the regulariser pulls them towards
   100 spikes), and the frozen ones cannot. Part of the gap may be rate, not learned features.
+
+### Blend augmentation (`configs/blend.json`)
+
+Freezing the conv layers costs mostly generalisation, and augmentation has been our largest
+gain, so the next try is the blend augmentation of Nowotny et al. (arXiv 2212.01232, also used
+by Shoesmith et al., arXiv 2503.04341), one of the two augmentations that helped there on SHD.
+`--aug-blend P` (`blend_spikes` in `data.py`): each epoch a random share P of the training
+recordings is replaced by a blend with another recording of the same class. The other recording
+is moved onto the first one's centre of mass in x, y and time (whole pixels and time steps;
+spikes that land on the border or outside the trial are dropped), and each spike of both is kept
+with probability 0.5. At most one spike per neuron and time step is kept. The label is
+unchanged, and the spatial augmentation is applied afterwards. The paper adds as many blends as
+there are recordings and halves the epochs; replacing half keeps the same share of blends with
+our epoch length, schedule and number of updates. `blend_0.5_seed1/2` compare with
+`width_24_seed1/2` (131.9 and 131.7 of 143).

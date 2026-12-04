@@ -12,10 +12,10 @@ from ml_genn.serialisers import Numpy
 from ml_genn.utils.data import calc_max_spikes
 
 from data import (BETA, COUNT_LEVELS, ENCODINGS, TAU_ACCUMULATOR_MS, TAU_THETA_MS,
-                  VALIDATION_SUBJECTS, augment_spikes, augmentation_growth, count_level_spikes,
-                  crop_window, max_window_spikes, peak_window_spikes, random_windows,
-                  encode_recordings, input_channels, load_dataset, max_spikes_per_neuron,
-                  split_train_validation)
+                  VALIDATION_SUBJECTS, augment_spikes, augmentation_growth, blend_spikes,
+                  count_level_spikes, crop_window, max_window_spikes, peak_window_spikes,
+                  random_windows, encode_recordings, input_channels, load_dataset,
+                  max_spikes_per_neuron, split_train_validation)
 from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, INIT_DELAY_MS,
                    LAYER_NAMES, DOWNSAMPLING, LEARNING_RATE, MAX_DELAY_MS, MAX_SPIKES,
                    REG_STRENGTH, REG_TARGET, SEED, SPIKING_WEIGHT_SD, SYNAPSES, READOUTS,
@@ -296,6 +296,8 @@ def main():
                         help="train on random windows of this length (needs whole recordings)")
     parser.add_argument("--aug-stretch", type=float, nargs=2, default=(1.0, 1.0),
                         metavar=("LOW", "HIGH"), help="random time stretch of the windows")
+    parser.add_argument("--aug-blend", type=float, default=0.0,
+                        help="share of training recordings replaced by a same-class blend")
     parser.add_argument("--freeze", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
                         default=[], help="layers whose input weights stay at their start values")
     parser.add_argument("--tau-layers", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
@@ -348,6 +350,8 @@ def main():
         parser.error("--tau-lr must be >= 0 and --tau-clamp needs 0 < low < high")
     if args.no_hidden and "hidden" in args.tau_layers:
         parser.error("--tau-layers hidden needs the hidden layer")
+    if not 0 <= args.aug_blend <= 1:
+        parser.error("--aug-blend must be in [0, 1]")
     if args.reg_target_conv is not None and args.reg_target_conv <= 0:
         parser.error("--reg-target-conv must be > 0")
     if args.adapt_beta < 0 or args.adapt_tau_ms <= 0:
@@ -411,6 +415,8 @@ def main():
     if augment:
         print(f"Augmentation: shift +-{args.aug_shift_px} px, zoom {args.aug_zoom[0]}-"
               f"{args.aug_zoom[1]}, rotation +-{args.aug_rotate_deg} deg")
+    if args.aug_blend > 0:
+        print(f"Blend: {args.aug_blend:.0%} of the training recordings each epoch")
     if args.freeze:
         print("Frozen (weights stay at their start values): " + ", ".join(args.freeze))
     augment_rng = np.random.default_rng(args.seed)
@@ -447,7 +453,7 @@ def main():
         aug_rotate_deg=args.aug_rotate_deg,
         aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
         tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
-        tau_clamp=args.tau_clamp, freeze=args.freeze,
+        tau_clamp=args.tau_clamp, freeze=args.freeze, aug_blend=args.aug_blend,
         config=config_path, run=args.run,
         cache_dir=str(cache_dir) if cache_dir else None), indent=2))
 
@@ -499,6 +505,9 @@ def main():
             if window is not None:
                 epoch_x = random_windows(train_x, train_len, window, augment_rng,
                                          args.aug_stretch)
+            if args.aug_blend > 0:
+                epoch_x = blend_spikes(epoch_x, train_y, augment_rng, args.aug_blend,
+                                       example_timesteps)
             if augment:
                 before = sum(len(s.spike_times) for s in epoch_x)
                 epoch_x = augment_spikes(epoch_x, augment_rng, args.aug_shift_px,

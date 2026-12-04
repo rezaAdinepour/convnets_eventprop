@@ -301,6 +301,48 @@ def augment_spikes(spikes, rng, shift_px=0.0, zoom=(1.0, 1.0), rotate_deg=0.0):
     return augmented
 
 
+def blend_spikes(spikes, labels, rng, fraction, trial_ms):
+    # blend augmentation of Nowotny et al. (arXiv 2212.01232): a random fraction of the
+    # recordings is replaced by a mix with another recording of the same class, moved onto its
+    # centre of mass in x, y and time, keeping each spike of both with probability 0.5
+    width, height, _ = INPUT_SHAPE
+    channels = len(spikes[0].end_spikes) // (width * height)
+    blended = list(spikes)
+    for i in np.flatnonzero(rng.random(len(spikes)) < fraction):
+        same = np.flatnonzero((labels == labels[i]) & (np.arange(len(labels)) != i))
+        j = rng.choice(same)
+        ids_a, t_a = spike_ids(spikes[i]), spikes[i].spike_times
+        ids_b, t_b = spike_ids(spikes[j]), spikes[j].spike_times
+        if len(t_a) == 0 or len(t_b) == 0:
+            continue
+        pixel_a, pixel_b = ids_a // channels, ids_b // channels
+        dx = int(np.rint(np.mean(pixel_a % width) - np.mean(pixel_b % width)))
+        dy = int(np.rint(np.mean(pixel_a // width) - np.mean(pixel_b // width)))
+        dt = np.rint((np.mean(t_a) - np.mean(t_b)) / BIN_MS) * BIN_MS
+        x, y, t = pixel_b % width + dx, pixel_b // width + dy, t_b + dt
+        # the border stays silent
+        inside = ((x >= BORDER) & (x < width - BORDER) & (y >= BORDER) & (y < height - BORDER)
+                  & (t >= 0) & (t < trial_ms))
+        keep_a = rng.random(len(t_a)) < 0.5
+        keep_b = inside & (rng.random(len(t_b)) < 0.5)
+        ids = np.concatenate((ids_a[keep_a],
+                              ((y * width + x) * channels + ids_b % channels)[keep_b]))
+        times = np.concatenate((t_a[keep_a], t[keep_b])).astype(t_a.dtype)
+        # sorted per neuron, and at most one spike per neuron and time step
+        order = np.lexsort((times, ids))
+        ids, times = ids[order], times[order]
+        steps = np.floor(times / BIN_MS)
+        first = np.ones(len(ids), dtype=bool)
+        first[1:] = (ids[1:] != ids[:-1]) | (steps[1:] != steps[:-1])
+        ends = np.cumsum(np.bincount(ids[first], minlength=len(spikes[i].end_spikes)))
+        blended[i] = PreprocessedSpikes(ends, times[first])
+    return blended
+
+
+def spike_ids(spikes):
+    return np.repeat(np.arange(len(spikes.end_spikes)), np.diff(spikes.end_spikes, prepend=0))
+
+
 def augmentation_growth(zoom, rotate_deg):
     return 1 if zoom[1] <= 1.0 and rotate_deg == 0.0 else 4
 
