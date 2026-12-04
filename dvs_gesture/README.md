@@ -121,4 +121,5 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `plots.py` | Figures and summary |
 | `evaluate.py`, `ensemble.py` | Accuracy of one run or an ensemble |
 | `conv1_similarity.py` | Our conv1 filters against those of Arfa et al. |
+| `gradient_check.py` | EventProp gradients against finite differences, with and without adjoint clipping |
 | `third_party/` | EvDownsampling (MIT) and the Arfa et al. checkpoint (Apache 2.0) |

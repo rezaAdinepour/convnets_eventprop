@@ -1372,3 +1372,18 @@ Arfa et al., EventProp does not work in their high-rate regime.
 It also halves the silent (neuron, example) pairs in the conv layers while accuracy drops by
 30 points, so silent neurons getting no gradient is not what holds the network back. Together
 with `conv_activity`, this rejects the silent-gradient hypothesis.
+
+### Gradient check (`gradient_check.py`)
+
+Neither more conv activity nor very high rates help, and the network does not fit its own
+training set (82% train accuracy at 24/24/16, near 100% for the surrogate-gradient convnets),
+so the next question is whether the EventProp gradients are right. `gradient_check.py` takes a
+checkpoint, 128 fixed training recordings, no augmentation and no regulariser, reads mlGeNN's
+batch-reduced `weightGradient` (`CUBatchReduceWeight<i>`), and compares it with central
+differences of the cross-entropy along the gradient itself, the gradient on random halves of
+the weights, and random directions, per layer, at steps of 0.3, 1 and 3% of the weight RMS.
+
+It also gets the gradient with the adjoint clipping off. mlGeNN clips every lambda_V jump to
+`grad_limit` x the mean |lambda_V| of the previous batch (over time, neurons and batch,
+silent neurons included), `abs_sum_reduce_neuron_model_assign` in `event_prop_compiler.py`; we
+train with `grad_limit` 200. The check reports the cosine between both gradients per layer.
