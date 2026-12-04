@@ -16,7 +16,8 @@ from data import (BETA, COUNT_LEVELS, ENCODINGS, TAU_ACCUMULATOR_MS, TAU_THETA_M
                   count_level_spikes, crop_window, max_window_spikes, peak_window_spikes,
                   random_windows, encode_recordings, input_channels, load_dataset,
                   max_spikes_per_neuron, split_train_validation)
-from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, INIT_DELAY_MS,
+from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, HIDDEN_SIZE,
+                   INIT_DELAY_MS,
                    LAYER_NAMES, DOWNSAMPLING, LEARNING_RATE, MAX_DELAY_MS, MAX_SPIKES,
                    REG_STRENGTH, REG_TARGET, SEED, SPIKING_WEIGHT_SD, SYNAPSES, READOUTS,
                    TAU_MEM_MS, TAU_SYN_MS, ADAPT_TAU_MS, build_network, compile_for_training,
@@ -276,6 +277,7 @@ def main():
     parser.add_argument("--warmup-epochs", type=int, default=0)
     parser.add_argument("--downsample", choices=DOWNSAMPLING, default="pool")
     parser.add_argument("--no-hidden", action="store_true")
+    parser.add_argument("--hidden-size", type=int, default=HIDDEN_SIZE)
     parser.add_argument("--tau-mem-ms", type=float, default=TAU_MEM_MS)
     parser.add_argument("--tau-syn-ms", type=float, default=TAU_SYN_MS)
     parser.add_argument("--synapse", choices=SYNAPSES, default="exponential")
@@ -331,9 +333,9 @@ def main():
                      "--aug-zoom needs 0 < low <= high")
     args.channels = tuple(args.channels)
     if (args.output_lr_factor <= 0 or min(args.channels) < 1 or args.count_levels < 1
-            or args.batch_size < 1 or args.recurrent_weight_sd < 0):
-        parser.error("--output-lr-factor must be > 0, --channels, --count-levels and "
-                     "--batch-size >= 1, --recurrent-weight-sd >= 0")
+            or args.batch_size < 1 or args.recurrent_weight_sd < 0 or args.hidden_size < 1):
+        parser.error("--output-lr-factor must be > 0, --channels, --count-levels, "
+                     "--batch-size and --hidden-size >= 1, --recurrent-weight-sd >= 0")
     if args.recurrent_weight_sd > 0 and args.no_hidden:
         parser.error("--recurrent-weight-sd needs the hidden layer")
     args.aug_stretch = tuple(args.aug_stretch)
@@ -454,6 +456,7 @@ def main():
         aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
         tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
         tau_clamp=args.tau_clamp, freeze=args.freeze, aug_blend=args.aug_blend,
+        hidden_size=args.hidden_size,
         config=config_path, run=args.run,
         cache_dir=str(cache_dir) if cache_dir else None), indent=2))
 
@@ -462,7 +465,8 @@ def main():
                             args.tau_mem_ms, args.tau_syn_ms, args.spiking_weight_sd,
                             args.channels, args.synapse, args.subtract_reset, args.readout,
                             input_channels(args.encoding, args.count_levels),
-                            args.recurrent_weight_sd, args.adapt_beta, args.adapt_tau_ms)
+                            args.recurrent_weight_sd, args.adapt_beta, args.adapt_tau_ms,
+                            args.hidden_size)
     print("Layers: " + ", ".join(f"{p.name} {p.shape}" for p in network.populations))
     print("Connections: " + ", ".join(c.name for c in network.connections))
     input_pop, output_pop = network.populations[0], network.populations[-1]

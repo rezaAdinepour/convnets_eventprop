@@ -1515,3 +1515,11 @@ better than 24/24/16, so more conv capacity does not fix it either.
 Per subject 73-100% (subjects 12, 6, 4 and 15 lowest). The training errors are the same
 rhythm gestures that fail on the test set, so those are not an overfitting problem: the network
 does not learn them even on the training subjects.
+
+### 512 hidden neurons (`configs/hidden.json`)
+
+Wider conv layers did not help, but the hidden layer is where the two hands' movements have to
+be combined over time, and it has never been wider than 256. `--hidden-size 512`; the output
+weight sd is scaled by sqrt(256/512) so the output drive at the start is the same. Everything
+else is `best.json`. Compare with `width_24_seed1`: validation 92.2%, train without
+augmentation 90.2% (`evaluate.py --train`).

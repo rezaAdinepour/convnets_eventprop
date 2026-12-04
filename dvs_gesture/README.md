@@ -111,6 +111,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `high_rate.json` | Very high spike rates in every layer |
 | `clip.json` | `best.json` without adjoint clipping |
 | `freeze.json` | `best.json` with the conv weights frozen at their start values |
+| `hidden.json` | `best.json` with 512 hidden neurons instead of 256 |
 | `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |
 
 ## Files

@@ -28,7 +28,8 @@ from ml_genn.serialisers import Numpy
 from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, RESULTS_DIR,
                   VALIDATION_SUBJECTS, encode_recordings, input_channels, load_dataset,
                   split_train_validation)
-from model import (CHANNELS, TAU_MEM_MS, TAU_SYN_MS, build_network, compile_for_training)
+from model import (CHANNELS, HIDDEN_SIZE, TAU_MEM_MS, TAU_SYN_MS, build_network,
+                   compile_for_training)
 from plots import train_dir
 
 NO_CLIP = 1e20
@@ -196,7 +197,8 @@ def main():
                             input_channels=input_channels(
                                 config["encoding"], config.get("count_levels", COUNT_LEVELS)),
                             adapt_beta=config.get("adapt_beta", 0.0),
-                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0))
+                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0),
+                            hidden_size=config.get("hidden_size", HIDDEN_SIZE))
     key = int(epoch) if epoch.isdigit() else epoch
     network.load((key,), Numpy(str(run_dir / "checkpoints")))
     input_pop, output_pop = network.populations[0], network.populations[-1]

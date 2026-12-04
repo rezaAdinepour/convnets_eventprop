@@ -16,6 +16,7 @@ LEARNING_RATE = 0.001
 
 SPIKING_WEIGHT_SD = 0.375
 OUTPUT_WEIGHT_SD = 1.0
+HIDDEN_SIZE = 256
 
 BATCH_SIZE = 32
 SEED = 1
@@ -47,7 +48,7 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
                   spiking_weight_sd=SPIKING_WEIGHT_SD, channels=CHANNELS,
                   synapse="exponential", subtract_reset=False, readout="avg_var_exp_weight",
                   input_channels=INPUT_SHAPE[2], recurrent_weight_sd=0.0,
-                  adapt_beta=0.0, adapt_tau_ms=ADAPT_TAU_MS):
+                  adapt_beta=0.0, adapt_tau_ms=ADAPT_TAU_MS, hidden_size=HIDDEN_SIZE):
     def lif():
         return LeakyIntegrateFire(v_thresh=1.0, tau_mem=tau_mem_ms,
                                   relative_reset=subtract_reset)
@@ -100,11 +101,12 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
               **layer_delay("conv3"))
         if hidden:
             if downsample != "stride":
-                connectivity = AvgPoolConv2D(spiking_weights, 256, 2, 3, sum=True,
+                connectivity = AvgPoolConv2D(spiking_weights, hidden_size, 2, 3, sum=True,
                                              flatten=True, **delay("hidden"))
             else:
                 connectivity = Dense(spiking_weights, **delay("hidden"))
-            hidden_layer = Layer(connectivity, hidden_neuron(), 256, synapse=spiking_synapse(),
+            hidden_layer = Layer(connectivity, hidden_neuron(), hidden_size,
+                                 synapse=spiking_synapse(),
                                  record_spikes=True, name="hidden", **layer_delay("hidden"))
             if recurrent_weight_sd > 0:
                 Connection(hidden_layer.population(), hidden_layer.population(),
@@ -112,7 +114,9 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
                            spiking_synapse(), name="recurrent")
         elif recurrent_weight_sd > 0:
             raise ValueError("A recurrent connection needs the hidden layer")
-        Layer(Dense(Normal(mean=0.0, sd=OUTPUT_WEIGHT_SD), **delay("output")),
+        # same output drive at the start whatever the hidden size
+        output_sd = OUTPUT_WEIGHT_SD * ((HIDDEN_SIZE / hidden_size) ** 0.5 if hidden else 1.0)
+        Layer(Dense(Normal(mean=0.0, sd=output_sd), **delay("output")),
               LeakyIntegrate(tau_mem=TAU_MEM_MS, readout=readout),
               NUM_CLASSES, synapse=Exponential(tau_syn_ms), name="output",
               **layer_delay("output"))

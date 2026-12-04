@@ -21,8 +21,8 @@ from tonic.datasets import DVSGesture
 from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, NUM_CLASSES,
                   VALIDATION_SUBJECTS, crop_window, encode_recordings, input_channels,
                   load_dataset, split_train_validation, window_starts)
-from model import (BATCH_SIZE, CHANNELS, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS, build_network,
-                   compile_for_inference, delay_connections)
+from model import (BATCH_SIZE, CHANNELS, HIDDEN_SIZE, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS,
+                   build_network, compile_for_inference, delay_connections)
 from plots import train_dir
 
 
@@ -118,7 +118,8 @@ def main():
                                 config["encoding"], config.get("count_levels", COUNT_LEVELS)),
                             recurrent_weight_sd=config.get("recurrent_weight_sd", 0.0),
                             adapt_beta=config.get("adapt_beta", 0.0),
-                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0))
+                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0),
+                            hidden_size=config.get("hidden_size", HIDDEN_SIZE))
     network.load((epoch,), Numpy(str(run_dir / "checkpoints")))
     for connection in delay_connections(network):
         # same rounding as in training

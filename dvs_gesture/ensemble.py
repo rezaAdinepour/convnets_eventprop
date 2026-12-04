@@ -14,8 +14,8 @@ from tonic.datasets import DVSGesture
 
 from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, VALIDATION_SUBJECTS,
                   encode_recordings, input_channels, load_dataset, split_train_validation)
-from model import (BATCH_SIZE, CHANNELS, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS, build_network,
-                   compile_for_inference)
+from model import (BATCH_SIZE, CHANNELS, HIDDEN_SIZE, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS,
+                   build_network, compile_for_inference)
 from plots import train_dir
 
 # for older runs that did not save these
@@ -104,7 +104,8 @@ def main():
                                 config["encoding"], config.get("count_levels", COUNT_LEVELS)),
                             recurrent_weight_sd=config["recurrent_weight_sd"],
                             adapt_beta=config.get("adapt_beta", 0.0),
-                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0))
+                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0),
+                            hidden_size=config.get("hidden_size", HIDDEN_SIZE))
     connections = [c.name for c in network.connections]
     input_pop, output_pop = network.populations[0], network.populations[-1]
     os.chdir(work_dir)

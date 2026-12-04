@@ -1,0 +1,6 @@
+{
+  "base": "best.json",
+  "runs": {
+    "hidden_512_seed1": {"hidden_size": 512, "seed": 1}
+  }
+}
