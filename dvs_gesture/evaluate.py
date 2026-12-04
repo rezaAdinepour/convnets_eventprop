@@ -1,6 +1,8 @@
 """Accuracy of one run: validation at its best epoch, or the test set at its last epoch.
 
-    python evaluate.py RUN_DIR [--test] [--windows 3 --stride-ms 1000]
+    python evaluate.py RUN_DIR [--test | --train] [--windows 3 --stride-ms 1000]
+
+--train scores the training recordings without augmentation, at the last epoch.
 
 With --windows, each recording is scored on up to that many windows (starting every
 --stride-ms) and their softmax outputs are averaged.
@@ -44,7 +46,10 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--data", type=Path, default=DATA_DIR)
-    parser.add_argument("--test", action="store_true")
+    split_choice = parser.add_mutually_exclusive_group()
+    split_choice.add_argument("--test", action="store_true")
+    split_choice.add_argument("--train", action="store_true",
+                              help="training recordings, without augmentation")
     parser.add_argument("--epoch", type=int, default=None,
                         help="default: best validation epoch, or the last one with --test")
     parser.add_argument("--windows", type=int, default=1)
@@ -54,11 +59,11 @@ def main():
     run_dir = train_dir(args.run_dir)
     config = json.loads((run_dir / "run_config.json").read_text())
     rows = read_metrics(run_dir)
-    if config.get("train_all") and not args.test:
+    if config.get("train_all") and not (args.test or args.train):
         parser.error("This run trained on the validation subjects; use --test")
     if args.epoch is not None:
         epoch = args.epoch
-    elif args.test:
+    elif args.test or args.train:
         epoch = config["epochs"] - 1
     else:
         epoch = best_epoch(rows)
@@ -73,8 +78,11 @@ def main():
         indices = list(range(len(dataset)))
     else:
         dataset = load_dataset(args.data.resolve(), train=True)
-        _, indices = split_train_validation(
+        train_indices, indices = split_train_validation(
             dataset, config.get("val_subjects", VALIDATION_SUBJECTS))
+        if args.train:
+            # same recordings as the training cache (without the validation subjects)
+            indices = train_indices
     x, y, lengths = encode_recordings(dataset, indices, config["encoding"],
                                       trial_ms=config.get("trial_ms"),
                                       cache_dir=config.get("cache_dir"),
@@ -127,7 +135,7 @@ def main():
     predicted = np.argmax(probabilities, axis=1)
     correct = predicted == y
 
-    split = "Test" if args.test else "Validation"
+    split = "Test" if args.test else "Train" if args.train else "Validation"
     if whole:
         first_correct = np.argmax(scores[first], axis=1) == y
         print(f"Epoch {epoch}: {split}, first window only {first_correct.sum()}/{len(y)} "
@@ -135,7 +143,7 @@ def main():
     label = f"{args.windows} windows" if args.windows > 1 else "first window"
     print(f"Epoch {epoch}: {split}, {label} {correct.sum()}/{len(y)} "
           f"({100 * correct.mean():.2f}%)")
-    if not args.test:
+    if not (args.test or args.train):
         logged = next(r["val_correct"] for r in rows if int(r["epoch"]) == epoch)
         print(f"Logged during training: {logged}/{len(y)}")
 
