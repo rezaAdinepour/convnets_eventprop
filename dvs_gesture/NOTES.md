@@ -1620,14 +1620,24 @@ far beyond our own convs, the conv features that EventProp learns are what limit
 
 `--conv-init arfa` reads conv1-3 from their checkpoint (`third_party/arfa2025`, snnTorch keys
 `0.weight`, `2.weight`, `5.weight`; same kernel sizes, strides, padding and sum pooling as
-ours) and scales each layer to the rms of our random start (sd 0.9375). Their neurons differ
-(beta 0.93 per ms, delta synapses, subtract reset, 1 ms count frames as input), so only the
-shape of the kernels carries over, not their scale. Hidden and output start random as usual.
+ours) and multiplies them by `--arfa-scale`. Hidden and output start random as usual. Their
+neurons differ (beta 0.93 per ms, delta synapses, subtract reset, 1 ms count frames as input),
+so the scale has to be found again.
+
+Their kernels have an rms of 0.22, 0.18 and 0.17 (conv1-3; conv1 has a positive mean, 0.22 of
+its rms, 62% of its weights positive). The first smoke scaled each layer to our random rms
+(0.9375, about 4.3x theirs) and crashed in the first batch: a hidden neuron fired nearly every
+step and overflowed its 6242-spike ring. Structured kernels drive far harder than random ones
+of the same rms. For the same steady drive at a given input rate, a delta synapse of weight w
+in a 13.8 ms membrane (beta 0.93) matches our 5 ms exponential synapse at about 2.8 w, so the
+scale is chosen from 1-epoch smoke runs at 1, 2 and 3 (batch 16, `max_spikes` 8000 so nothing
+overflows), aiming at the conv activity of our trained `full` network (validation, epoch 99:
+conv1 42, conv2 53, conv3 76 spikes per neuron per gesture).
 
 Runs, all `base.json` (16/16/8, batch 32), seed 1:
 
 * `arfa_conv_frozen_seed1`: their kernels, frozen.
-* `random_conv_frozen_seed1`: our random kernels at the same rms, frozen (the control for the
+* `random_conv_frozen_seed1`: our random kernels (sd 0.9375), frozen (the control for the
   above; `freeze_conv_seed1` was 24/24/16).
 * `arfa_conv_trained_seed1`: their kernels as the start, trained with EventProp.
 

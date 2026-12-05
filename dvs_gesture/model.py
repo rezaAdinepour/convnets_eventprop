@@ -127,8 +127,8 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
     return network
 
 
-def load_arfa_conv(network, sd):
-    """Start conv1-3 from the kernels of Arfa et al., each scaled to rms sd like our init."""
+def load_arfa_conv(network, scale):
+    """Start conv1-3 from the kernels of Arfa et al., times scale."""
     from plots import REFERENCE, load_state_dict
     state = load_state_dict(REFERENCE)
     for connection in network.connections:
@@ -137,7 +137,7 @@ def load_arfa_conv(network, sd):
             continue
         # (out, in, kh, kw) -> (kh, kw, in, out), flattened like our checkpoints
         w = np.transpose(state[key], (2, 3, 1, 0)).astype(np.float32)
-        connection.connectivity.weight = (w * sd / np.sqrt(np.mean(w ** 2))).ravel()
+        connection.connectivity.weight = (w * scale).ravel()
 
 
 def delay_connections(network):

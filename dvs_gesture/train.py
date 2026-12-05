@@ -305,7 +305,9 @@ def main():
     parser.add_argument("--freeze", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
                         default=[], help="layers whose input weights stay at their start values")
     parser.add_argument("--conv-init", choices=("random", "arfa"), default="random",
-                        help="arfa: conv kernels of Arfa et al. (16/16/8), at the rms of ours")
+                        help="arfa: conv kernels of Arfa et al. (16/16/8)")
+    parser.add_argument("--arfa-scale", type=float, default=1.0,
+                        help="factor on the Arfa et al. kernels (their rms is about 0.2)")
     parser.add_argument("--tau-layers", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
                         default=[], help="layers with their own tau_mem per neuron")
     parser.add_argument("--tau-init", type=float, nargs=2, default=None, metavar=("LOW", "HIGH"),
@@ -339,6 +341,8 @@ def main():
     if args.conv_init == "arfa" and (args.channels != (16, 16, 8) or args.downsample != "pool"
                                      or input_channels(args.encoding, args.count_levels) != 2):
         parser.error("--conv-init arfa needs --channels 16 16 8, pooling and 2 input channels")
+    if args.arfa_scale <= 0:
+        parser.error("--arfa-scale must be > 0")
     if args.conv_lr_factor <= 0:
         parser.error("--conv-lr-factor must be > 0 (use --freeze for 0)")
     if (args.output_lr_factor <= 0 or min(args.channels) < 1 or args.count_levels < 1
@@ -433,7 +437,7 @@ def main():
     if args.conv_lr_factor != 1.0:
         print(f"Conv lr: {args.conv_lr_factor} x {args.lr}")
     if args.conv_init == "arfa":
-        print(f"Conv start: kernels of Arfa et al., rms {args.spiking_weight_sd}")
+        print(f"Conv start: kernels of Arfa et al. x {args.arfa_scale}")
     augment_rng = np.random.default_rng(args.seed)
 
     if 2 * peak_input + 2 > args.max_spikes:
@@ -458,6 +462,7 @@ def main():
         max_delay_ms=args.max_delay_ms, init_delay_ms=args.init_delay_ms,
         delay_lr=args.delay_lr, lr=args.lr, output_lr_factor=args.output_lr_factor,
         conv_lr_factor=args.conv_lr_factor, conv_init=args.conv_init,
+        arfa_scale=args.arfa_scale,
         channels=args.channels, lr_schedule=args.lr_schedule,
         warmup_epochs=args.warmup_epochs, downsample=args.downsample,
         hidden=not args.no_hidden, tau_mem_ms=args.tau_mem_ms, tau_syn_ms=args.tau_syn_ms,
@@ -482,7 +487,7 @@ def main():
                             args.recurrent_weight_sd, args.adapt_beta, args.adapt_tau_ms,
                             args.hidden_size)
     if args.conv_init == "arfa":
-        load_arfa_conv(network, args.spiking_weight_sd)
+        load_arfa_conv(network, args.arfa_scale)
     print("Layers: " + ", ".join(f"{p.name} {p.shape}" for p in network.populations))
     print("Connections: " + ", ".join(c.name for c in network.connections))
     input_pop, output_pop = network.populations[0], network.populations[-1]
