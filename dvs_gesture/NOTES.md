@@ -1658,3 +1658,8 @@ A few conv neurons then fire almost every step (3963 spikes in a training gestur
 a 6242-spike ring holds over two trials, so all three runs use `max_spikes` 8000. The conv1
 figure of the x3 smoke shows a matched cosine of 1.00 with the checkpoint, so the kernels are
 loaded in the right layout.
+
+At batch 32 the 8000-spike rings do not fit in GPU memory (out of memory at the start of all
+three runs, `20261205_214512`, `_214533`, `_214554`), so the runs use batch 16, which halves
+the rings (as `best.json` does). Controls for the trained run at batch 16: `b16_seed1` (same
+setup, 87.2%), and `full` at batch 32 (90.7%); the two differ only by batch size and seed noise.

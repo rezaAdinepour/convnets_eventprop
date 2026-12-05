@@ -1,5 +1,6 @@
 {
   "base": "base.json",
+  "batch_size": 16,
   "max_spikes": 8000,
   "runs": {
     "arfa_conv_frozen_seed1": {"conv_init": "arfa", "arfa_scale": 3.0,
