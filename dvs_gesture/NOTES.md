@@ -1563,3 +1563,13 @@ All three are positive, but fold 1 averages +1.0 recordings, below the +2 of the
 training accuracy without augmentation is no higher. So 512 is not accepted. It costs nothing
 (same time per epoch, hidden activity unchanged), so it may be worth another look for the final
 models; the experiments below stay at 256 so that the `width_24` runs remain their controls.
+
+### Lower learning rate for the conv layers (`configs/conv_lr.json`)
+
+The gradient check found the conv gradients unrelated to finite differences, yet freezing the
+convs costs 8 points (84.1% vs 92.2%). So the conv updates help on average but are noisy; with
+the full lr that noise may also keep hidden and output from settling. `--conv-lr-factor`
+scales the Adam lr of the conv1-3 weights only (the schedule keeps the ratio). Runs: x0.3 and
+x0.1, otherwise `best.json`, seed 1, against `width_24_seed1` (92.2%, train without augmentation
+90.2%). The logged lr is now the base lr; before, it was that of the first optimiser, which
+showed 0 in `freeze_conv_seed1`.

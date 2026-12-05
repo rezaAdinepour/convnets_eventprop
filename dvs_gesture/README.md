@@ -112,6 +112,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `clip.json` | `best.json` without adjoint clipping |
 | `freeze.json` | `best.json` with the conv weights frozen at their start values |
 | `hidden.json` | `best.json` with 512 hidden neurons instead of 256 |
+| `conv_lr.json` | `best.json` with a lower learning rate (x0.3, x0.1) for the conv weights only |
 | `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |
 
 ## Files

@@ -271,6 +271,8 @@ def main():
     parser.add_argument("--delay-lr", type=float, default=DELAY_LEARNING_RATE)
     parser.add_argument("--lr", type=float, default=LEARNING_RATE)
     parser.add_argument("--output-lr-factor", type=float, default=1.0)
+    parser.add_argument("--conv-lr-factor", type=float, default=1.0,
+                        help="scales the lr of the conv1-3 weights")
     parser.add_argument("--channels", type=int, nargs=3, default=CHANNELS,
                         metavar=("CONV1", "CONV2", "CONV3"))
     parser.add_argument("--lr-schedule", choices=LR_SCHEDULES, default="constant")
@@ -332,6 +334,8 @@ def main():
         parser.error("--aug-shift-px and --aug-rotate-deg must be >= 0, "
                      "--aug-zoom needs 0 < low <= high")
     args.channels = tuple(args.channels)
+    if args.conv_lr_factor <= 0:
+        parser.error("--conv-lr-factor must be > 0 (use --freeze for 0)")
     if (args.output_lr_factor <= 0 or min(args.channels) < 1 or args.count_levels < 1
             or args.batch_size < 1 or args.recurrent_weight_sd < 0 or args.hidden_size < 1):
         parser.error("--output-lr-factor must be > 0, --channels, --count-levels, "
@@ -421,6 +425,8 @@ def main():
         print(f"Blend: {args.aug_blend:.0%} of the training recordings each epoch")
     if args.freeze:
         print("Frozen (weights stay at their start values): " + ", ".join(args.freeze))
+    if args.conv_lr_factor != 1.0:
+        print(f"Conv lr: {args.conv_lr_factor} x {args.lr}")
     augment_rng = np.random.default_rng(args.seed)
 
     if 2 * peak_input + 2 > args.max_spikes:
@@ -444,6 +450,7 @@ def main():
         lambda_epochs=args.lambda_epochs, delay_layers=args.delay_layers,
         max_delay_ms=args.max_delay_ms, init_delay_ms=args.init_delay_ms,
         delay_lr=args.delay_lr, lr=args.lr, output_lr_factor=args.output_lr_factor,
+        conv_lr_factor=args.conv_lr_factor,
         channels=args.channels, lr_schedule=args.lr_schedule,
         warmup_epochs=args.warmup_epochs, downsample=args.downsample,
         hidden=not args.no_hidden, tau_mem_ms=args.tau_mem_ms, tau_syn_ms=args.tau_syn_ms,
@@ -480,7 +487,8 @@ def main():
                                     args.reg_strength, args.reg_target, args.seed,
                                     args.delay_lr, args.lr, args.output_lr_factor,
                                     args.batch_size, args.max_spikes, tau_pops, args.tau_lr,
-                                    args.reg_target_conv, frozen=args.freeze)
+                                    args.reg_target_conv, frozen=args.freeze,
+                                    conv_lr_factor=args.conv_lr_factor)
 
     metrics_log = CSVLog("metrics.csv", ["epoch", "train_correct", "train_total", "train_loss",
                                          "val_correct", "val_total", "seconds", "lr"])
@@ -558,7 +566,8 @@ def main():
             metrics_log.write(epoch=epoch, train_correct=train.correct, train_total=train.total,
                               train_loss=train_loss, val_correct=val_correct,
                               val_total=val_total, seconds=round(perf_counter() - start, 1),
-                              lr=compiled.optimiser_state[0].alpha)
+                              lr=args.lr * lr_factor(epoch, args.lr_schedule, args.epochs,
+                                                     args.warmup_epochs))
             log_spike_counts(spikes_log, epoch, "train", train_data, hidden_layers)
             if trace:
                 log_lambda_trace(lambda_log, epoch, train_data, limit_recorder.limits,
