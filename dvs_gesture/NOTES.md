@@ -1595,3 +1595,17 @@ the next step is the other direction: x2 and x3.
 Training is also still slowly improving at 100 epochs: `final_width_seed1` (200 epochs, all
 training subjects) goes from 82.6% augmented train accuracy in epochs 80-119 to 85.3% in
 160-199 (loss 0.568 to 0.497).
+
+Higher conv lr (`20261205_152016_conv_lr_2_seed1`, `20261205_180410_conv_lr_3_seed1`):
+
+| Conv lr factor | 0.1 | 0.3 | 1 | 2 | 3 |
+|---|---|---|---|---|---|
+| Validation, mean of the last 20 epochs | 89.9% | 89.2% | 92.2% | 87.4% | 91.4% |
+| Train (augmented), last 20 | 82.2% | 80.6% | 82.0% | 80.3% | 79.0% |
+| Train loss, epochs 80-99 | 0.613 | 0.655 | 0.617 | 0.652 | 0.692 |
+
+Both are rejected. A faster conv lr fits the training set worse (loss 0.652 and 0.692) and
+raises the conv activity a little (conv3 82-85 vs 79 spikes per neuron). Across x0.1 to x3 the
+validation moves between 87.4% and 92.2% without a trend, about the seed spread of this
+config (`width_24` seeds 1-3: 92.2%, 92.1%, 95.1%). The conv learning rate is not a lever; x1
+stays.
