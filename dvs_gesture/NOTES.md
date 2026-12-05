@@ -1549,3 +1549,17 @@ guitar, air drums and arm roll, and air drums to arm roll. The lowest subjects a
 4 and 15. So twice the hidden neurons does not fit the training set any better: neither conv
 width nor hidden width is what limits the fit, and the validation gain above is most likely
 seed noise.
+
+Seed 2 and fold 2 (`20261204_215808_hidden_512_seed2`, `20261205_003844_hidden_512_fold2_seed1`),
+last-20-epoch mean validation against the 256-neuron runs of the same seed and fold:
+
+| Fold | Seed | 256 (`width_24_*`) | 512 | Difference |
+|---|---|---|---|---|
+| 1 | 1 | 92.2% | 93.3% | +1.1 points (+1.5 recordings) |
+| 1 | 2 | 92.1% | 92.4% | +0.3 points (+0.5) |
+| 2 | 1 | 86.1% | 88.5% | +2.4 points (+3.6) |
+
+All three are positive, but fold 1 averages +1.0 recordings, below the +2 of the rule, and the
+training accuracy without augmentation is no higher. So 512 is not accepted. It costs nothing
+(same time per epoch, hidden activity unchanged), so it may be worth another look for the final
+models; the experiments below stay at 256 so that the `width_24` runs remain their controls.
