@@ -1573,3 +1573,25 @@ scales the Adam lr of the conv1-3 weights only (the schedule keeps the ratio). R
 x0.1, otherwise `best.json`, seed 1, against `width_24_seed1` (92.2%, train without augmentation
 90.2%). The logged lr is now the base lr; before, it was that of the first optimiser, which
 showed 0 in `freeze_conv_seed1`.
+
+Results (`20261205_093149_conv_lr_0.3_seed1`, `20261205_120205_conv_lr_0.1_seed1`):
+
+| Conv lr factor | 1 (`width_24_seed1`) | 0.3 | 0.1 | 0 (`freeze_conv_seed1`) |
+|---|---|---|---|---|
+| Validation, mean of the last 20 epochs | 92.2% | 89.2% | 89.9% | 84.1% |
+| Best validation | 95.1% | 90.2% | 90.9% | |
+| Train (augmented), last 20 | 82.0% | 80.6% | 82.2% | 80.0% |
+| Train loss, epochs 80-99 | 0.617 | 0.655 | 0.613 | |
+| conv1 / conv2 / conv3 spikes, validation, epoch 99 | 41 / 54 / 79 | 39 / 47 / 73 | 38 / 43 / 67 | 16 / 13 / 43 |
+
+Both are rejected (-3.0 and -2.3 points). A slower conv lr helps only at the start (validation
++6 points in epochs 0-19) and then falls behind from epoch 40 on. The striking part is the
+training fit: x0.1 has the same training loss and accuracy as x1, and even random frozen convs
+reach 80% augmented train accuracy. So how fast (or whether) the convs learn hardly changes
+how well the training set is fitted; it changes how well the network generalises to new
+subjects. The fit limit lies elsewhere, and the full conv lr is the best of those tried, so
+the next step is the other direction: x2 and x3.
+
+Training is also still slowly improving at 100 epochs: `final_width_seed1` (200 epochs, all
+training subjects) goes from 82.6% augmented train accuracy in epochs 80-119 to 85.3% in
+160-199 (loss 0.568 to 0.497).

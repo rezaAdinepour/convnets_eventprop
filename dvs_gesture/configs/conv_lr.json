@@ -2,6 +2,8 @@
   "base": "best.json",
   "runs": {
     "conv_lr_0.3_seed1": {"conv_lr_factor": 0.3, "seed": 1},
-    "conv_lr_0.1_seed1": {"conv_lr_factor": 0.1, "seed": 1}
+    "conv_lr_0.1_seed1": {"conv_lr_factor": 0.1, "seed": 1},
+    "conv_lr_2_seed1": {"conv_lr_factor": 2.0, "seed": 1},
+    "conv_lr_3_seed1": {"conv_lr_factor": 3.0, "seed": 1}
   }
 }
