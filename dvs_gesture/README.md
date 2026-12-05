@@ -113,6 +113,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `freeze.json` | `best.json` with the conv weights frozen at their start values |
 | `hidden.json` | `best.json` with 512 hidden neurons instead of 256 |
 | `conv_lr.json` | `best.json` with another learning rate (x0.1 to x3) for the conv weights only |
+| `arfa_conv.json` | Diagnostic: conv layers started from the surrogate-gradient kernels of Arfa et al., frozen or trained |
 | `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |
 
 ## Files
@@ -127,4 +128,4 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `evaluate.py`, `ensemble.py` | Accuracy of one run or an ensemble |
 | `conv1_similarity.py` | Our conv1 filters against those of Arfa et al. |
 | `gradient_check.py` | EventProp gradients against finite differences, with and without adjoint clipping |
-| `third_party/` | EvDownsampling (MIT) and the Arfa et al. checkpoint (Apache 2.0) |
+| `third_party/` | EvDownsampling (MIT) and the Arfa et al. checkpoint (Apache 2.0), also used by `arfa_conv.json` |

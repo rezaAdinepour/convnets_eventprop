@@ -1,3 +1,4 @@
+import numpy as np
 from ml_genn import Connection, InputLayer, Layer, SequentialNetwork
 from ml_genn.compilers import EventPropCompiler, InferenceCompiler
 from ml_genn.connectivity import AvgPoolConv2D, Conv2D, Dense
@@ -40,6 +41,9 @@ READOUTS = ("avg_var_exp_weight", "avg_var", "max_var")
 CHANNELS = (16, 16, 8)
 
 ADAPT_TAU_MS = 500.0
+
+# keys of our conv layers in the snnTorch checkpoint of Arfa et al. (same 16/16/8 layout)
+ARFA_CONV_KEYS = {"conv1": "0.weight", "conv2": "2.weight", "conv3": "5.weight"}
 
 
 def build_network(max_input_spikes_per_batch, delay_layers=(),
@@ -121,6 +125,19 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
               NUM_CLASSES, synapse=Exponential(tau_syn_ms), name="output",
               **layer_delay("output"))
     return network
+
+
+def load_arfa_conv(network, sd):
+    """Start conv1-3 from the kernels of Arfa et al., each scaled to rms sd like our init."""
+    from plots import REFERENCE, load_state_dict
+    state = load_state_dict(REFERENCE)
+    for connection in network.connections:
+        key = ARFA_CONV_KEYS.get(connection.name)
+        if key is None:
+            continue
+        # (out, in, kh, kw) -> (kh, kw, in, out), flattened like our checkpoints
+        w = np.transpose(state[key], (2, 3, 1, 0)).astype(np.float32)
+        connection.connectivity.weight = (w * sd / np.sqrt(np.mean(w ** 2))).ravel()
 
 
 def delay_connections(network):

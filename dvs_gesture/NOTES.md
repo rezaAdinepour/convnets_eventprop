@@ -1609,3 +1609,26 @@ raises the conv activity a little (conv3 82-85 vs 79 spikes per neuron). Across 
 validation moves between 87.4% and 92.2% without a trend, about the seed spread of this
 config (`width_24` seeds 1-3: 92.2%, 92.1%, 95.1%). The conv learning rate is not a lever; x1
 stays.
+
+### Conv layers from the surrogate-gradient model of Arfa et al. (`configs/arfa_conv.json`)
+
+A diagnostic, not an EventProp result. Wider layers, more hidden neurons and other conv
+learning rates all leave the training fit where it is, and EventProp's conv gradients do not
+match finite differences. Arfa et al. reach about 95% with our exact 16/16/8 network trained
+with surrogate gradients. If their conv kernels, frozen, let EventProp train hidden and output
+far beyond our own convs, the conv features that EventProp learns are what limits us.
+
+`--conv-init arfa` reads conv1-3 from their checkpoint (`third_party/arfa2025`, snnTorch keys
+`0.weight`, `2.weight`, `5.weight`; same kernel sizes, strides, padding and sum pooling as
+ours) and scales each layer to the rms of our random start (sd 0.9375). Their neurons differ
+(beta 0.93 per ms, delta synapses, subtract reset, 1 ms count frames as input), so only the
+shape of the kernels carries over, not their scale. Hidden and output start random as usual.
+
+Runs, all `base.json` (16/16/8, batch 32), seed 1:
+
+* `arfa_conv_frozen_seed1`: their kernels, frozen.
+* `random_conv_frozen_seed1`: our random kernels at the same rms, frozen (the control for the
+  above; `freeze_conv_seed1` was 24/24/16).
+* `arfa_conv_trained_seed1`: their kernels as the start, trained with EventProp.
+
+Control for the trained run: `20261123_010633_full` (same config, 90.7%, train 73.0%).
