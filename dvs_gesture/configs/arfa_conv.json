@@ -1,9 +1,10 @@
 {
   "base": "base.json",
+  "max_spikes": 8000,
   "runs": {
-    "arfa_conv_frozen_seed1": {"conv_init": "arfa", "freeze": ["conv1", "conv2", "conv3"],
-                               "seed": 1},
+    "arfa_conv_frozen_seed1": {"conv_init": "arfa", "arfa_scale": 3.0,
+                               "freeze": ["conv1", "conv2", "conv3"], "seed": 1},
     "random_conv_frozen_seed1": {"freeze": ["conv1", "conv2", "conv3"], "seed": 1},
-    "arfa_conv_trained_seed1": {"conv_init": "arfa", "seed": 1}
+    "arfa_conv_trained_seed1": {"conv_init": "arfa", "arfa_scale": 3.0, "seed": 1}
   }
 }

@@ -1642,3 +1642,19 @@ Runs, all `base.json` (16/16/8, batch 32), seed 1:
 * `arfa_conv_trained_seed1`: their kernels as the start, trained with EventProp.
 
 Control for the trained run: `20261123_010633_full` (same config, 90.7%, train 73.0%).
+
+Smoke runs, frozen, 1 epoch (`20261205_214048`, `_214114`, `_214149_arfa_conv_frozen_seed1`),
+validation spikes per neuron per gesture at epoch 0 (most active neuron in brackets):
+
+| | conv1 | conv2 | conv3 | hidden | Validation |
+|---|---|---|---|---|---|
+| `full`, epoch 0 (random, trained) | 15 (1422) | 16 (1193) | 50 (1291) | 108 (1392) | |
+| Arfa x1 | 6 (1153) | 2 (763) | 0.3 (105) | 0.06 (31) | 14.7% |
+| Arfa x2 | 15 (1956) | 9 (2433) | 14 (1117) | 67 (757) | 36.4% |
+| Arfa x3 | 23 (3131) | 21 (3766) | 48 (3275) | 105 (1779) | 33.6% |
+
+x3 matches the start of `full` best (conv3 48 vs 50, hidden 105 vs 108), so the runs use x3.
+A few conv neurons then fire almost every step (3963 spikes in a training gesture), more than
+a 6242-spike ring holds over two trials, so all three runs use `max_spikes` 8000. The conv1
+figure of the x3 smoke shows a matched cosine of 1.00 with the checkpoint, so the kernels are
+loaded in the right layout.
