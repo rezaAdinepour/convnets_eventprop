@@ -1632,7 +1632,7 @@ of the same rms. For the same steady drive at a given input rate, a delta synaps
 in a 13.8 ms membrane (beta 0.93) matches our 5 ms exponential synapse at about 2.8 w, so the
 scale is chosen from 1-epoch smoke runs at 1, 2 and 3 (batch 16, `max_spikes` 8000 so nothing
 overflows), aiming at the conv activity of our trained `full` network (validation, epoch 99:
-conv1 42, conv2 53, conv3 76 spikes per neuron per gesture).
+conv1 42, conv2 52, conv3 78 spikes per neuron per gesture).
 
 Runs, all `base.json` (16/16/8, batch 32), seed 1:
 
