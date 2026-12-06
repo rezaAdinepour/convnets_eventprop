@@ -1,0 +1,17 @@
+{
+  "base": "base.json",
+  "train_all": true,
+  "epochs": 200,
+  "channels": [24, 24, 16],
+  "hidden_size": 512,
+  "batch_size": 16,
+  "max_spikes": 8000,
+  "runs": {
+    "final_hidden_seed1": {"seed": 1},
+    "final_hidden_seed2": {"seed": 2},
+    "final_hidden_seed3": {"seed": 3},
+    "final_hidden_seed4": {"seed": 4},
+    "final_hidden_seed5": {"seed": 5},
+    "final_hidden_seed6": {"seed": 6}
+  }
+}

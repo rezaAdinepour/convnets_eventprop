@@ -1693,3 +1693,18 @@ Results (`20261205_214728_arfa_conv_frozen_seed1`, `_224339_random_conv_frozen_s
 * In 16/16/8, frozen random conv layers (89.5%) are as good as trained ones (87.2% and 90.7%).
   In 24/24/16 freezing cost 8 points (`freeze_conv_seed1`, 84.1% vs 92.2%). Both are single
   seeds.
+
+## Final models with 512 hidden neurons (`configs/final_hidden.json`)
+
+512 hidden neurons is the only variant since the last test evaluation that is close to the rule:
+over the three paired runs it gains +1.9 recordings on average (+1.5, +0.5, +3.6), against +2.
+Since it is that close, the plan is to run its missing fold-2 run, `hidden_512_fold2_seed2`,
+against `width_24_fold2_seed2` (86.7%), before anything else. The final models only use 512 if
+the mean over all four paired runs reaches +2 recordings. Otherwise `final_width.json` stays the
+final model and the test set is not touched again.
+
+`final_hidden.json` is `final_width.json` (all training subjects, 200 epochs, 24/24/16, batch 16,
+`max_spikes` 8000, seeds 1-6) with `hidden_size` 512. The seeds are the same, so on test each
+run pairs with its 256 counterpart. The test is evaluated once at epoch 199, as before
+(`ensemble.py --test --swa-epochs 0`, single runs and the 6-seed ensemble). This would be the
+fifth evaluation of the test set; it has to be reported as such.
