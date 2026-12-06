@@ -1708,3 +1708,18 @@ final model and the test set is not touched again.
 run pairs with its 256 counterpart. The test is evaluated once at epoch 199, as before
 (`ensemble.py --test --swa-epochs 0`, single runs and the 6-seed ensemble). This would be the
 fifth evaluation of the test set; it has to be reported as such.
+
+Result (`20261206_005941_hidden_512_fold2_seed2`): 135.4/153 (88.5%) last-20 mean, best 137 at
+epoch 38, train (augmented) 82.7%, against 132.6 (86.7%) for `width_24_fold2_seed2`.
+
+| Fold | Seed | 256 (`width_24_*`) | 512 | Difference (recordings) |
+|---|---|---|---|---|
+| 1 (of 143) | 1 | 131.9 | 133.4 | +1.5 |
+| 1 | 2 | 131.7 | 132.2 | +0.5 |
+| 2 (of 153) | 1 | 131.8 | 135.4 | +3.6 |
+| 2 | 2 | 132.6 | 135.4 | +2.8 |
+| Mean | | | | +2.1 |
+
+All four runs gain, and the mean over the four is +2.1 recordings, so 512 passes the gate set
+above and goes into the final models (`final_hidden.json`). The gain is uneven: +1.0 on fold 1
+and +3.2 on fold 2.
