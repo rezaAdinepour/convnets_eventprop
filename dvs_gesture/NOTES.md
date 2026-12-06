@@ -1663,3 +1663,33 @@ At batch 32 the 8000-spike rings do not fit in GPU memory (out of memory at the 
 three runs, `20261205_214512`, `_214533`, `_214554`), so the runs use batch 16, which halves
 the rings (as `best.json` does). Controls for the trained run at batch 16: `b16_seed1` (same
 setup, 87.2%), and `full` at batch 32 (90.7%); the two differ only by batch size and seed noise.
+
+Results (`20261205_214728_arfa_conv_frozen_seed1`, `_224339_random_conv_frozen_seed1`,
+`_232038_arfa_conv_trained_seed1`; batch 16, seed 1, 100 epochs):
+
+| | Arfa, frozen | random, frozen | Arfa, trained | `b16_seed1` | `full` (batch 32) |
+|---|---|---|---|---|---|
+| Validation, mean of the last 20 epochs | 88.5% | 89.5% | 89.1% | 87.2% | 90.7% |
+| Best validation | 92.3% (epoch 64) | 89.5% (epoch 53) | 90.9% (epoch 66) | 90.2% (epoch 50) | |
+| Train (augmented), last 20 | 79.8% | 76.4% | 80.4% | 76-79% | 73.0% |
+| Train loss, epochs 80-99 | 0.670 | 0.799 | 0.658 | | 0.852 |
+| Validation spikes per neuron, epoch 99 (conv1/conv2/conv3/hidden) | 23/21/48/82 | 12/12/48/84 | 40/47/78/94 | | 42/52/78/94 |
+
+* Their kernels do not help. Frozen, they give 1.5 recordings less validation than our frozen
+  random kernels, so with EventProp training hidden and output, the surrogate-gradient conv
+  features are worth nothing over random ones. They fit the training set a little better
+  (79.8% vs 76.4%, loss 0.670 vs 0.799), but not more than the trained runs do.
+* Trained from their kernels, the network ends where ours does: 89.1%, between `b16_seed1`
+  (87.2%) and `full` (90.7%), with the same conv activity as `full` (40/47/78 vs 42/52/78).
+  EventProp moves the conv layers back to its own solution.
+* So the conv features are not what keeps us below about 95%. With the conv layers of a 95%
+  surrogate-gradient model, hidden and output trained by EventProp reach only 88.5% and 80%
+  train. The limit is in how hidden and output are trained, or in what differs from their model
+  (neuron and synapse dynamics, readout and loss), not in the conv layers.
+* Caveat: their kernels were trained for other dynamics (delta synapses, beta 0.93, subtract
+  reset), and in ours a few conv neurons fire almost every step (max 3766 spikes per gesture
+  vs 1370 for random) while 14-18% of conv2 and conv3 stay silent. The transplant is not exact,
+  so part of their kernels' value may be lost in it.
+* In 16/16/8, frozen random conv layers (89.5%) are as good as trained ones (87.2% and 90.7%).
+  In 24/24/16 freezing cost 8 points (`freeze_conv_seed1`, 84.1% vs 92.2%). Both are single
+  seeds.
