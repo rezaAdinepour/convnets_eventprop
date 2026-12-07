@@ -1844,7 +1844,9 @@ subjects, 200 epochs, 6 seeds) on test:
   networks), but not the seeds: `width_24_seed3` has the best validation (95.0%) and the lowest
   test of the three (85.6%).
 * At 100 epochs on 20 subjects, 512 hidden neurons are not better than 256 on test (85.8% vs
-  86.1%, seeds 1-2: -3 and 0 recordings). The +2.9 points of `final_hidden` over `final_width`
-  appear only with 200 epochs and all 23 subjects; with 256, the longer final training was
-  1.2 points below these runs. Longer training does not help on test in every configuration,
-  so a 400-epoch run has to be judged on validation and is not a safe gain.
+  86.1%, seeds 1-2: -3 and 0 recordings); the +2.9 points of `final_hidden` over `final_width`
+  appear with 200 epochs and all 23 subjects.
+* The second table changes two things at once (3 more subjects and twice the epochs), and its
+  differences (-1.2 to +2.0 points) are about one seed sd of a single model (1.2-1.8 points)
+  with 2-3 seeds on one side. It neither shows nor rules out a gain from longer training; that
+  has to be measured on validation (200 against 400 epochs, same data).
