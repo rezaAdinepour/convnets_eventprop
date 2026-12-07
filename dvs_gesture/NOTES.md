@@ -1740,3 +1740,44 @@ and +3.2 on fold 2.
 512 fits better in every seed (+2.2 points on average, lower loss in all six). Activity at
 epoch 199 is the same as `final_width` (conv1/conv2/conv3/hidden 50/66/86/97 spikes per neuron
 per training gesture; busiest neuron at most 2379, far below the 4000 a ring holds per trial).
+
+## Test: final models with 512 hidden neurons (`configs/final_hidden.json`, seeds 1-6, epoch 199)
+
+`ensemble.py ... --test --swa-epochs 0` (log `Experiments/test_ensemble_hidden_seeds1-6.log`,
+readouts in `Experiments/dvs_gesture_test_ensemble_hidden_seeds1-6/readouts.npz`). The fifth
+evaluation of the test set. 512 was chosen on validation before this run (four paired runs, two
+folds, +2.1 recordings), and epoch 199 and the ensemble were fixed in advance.
+
+| Seed | 256 (`final_width`) | 512 (`final_hidden`) | Difference |
+|---|---|---|---|
+| 1 | 227 (86.0%) | 233 (88.3%) | +6 |
+| 2 | 221 (83.7%) | 228 (86.4%) | +7 |
+| 3 | 227 (86.0%) | 230 (87.1%) | +3 |
+| 4 | 226 (85.6%) | 233 (88.3%) | +7 |
+| 5 | 224 (84.8%) | 227 (86.0%) | +3 |
+| 6 | 220 (83.3%) | 240 (90.9%) | +20 |
+| Mean ± sd | 84.9% ± 1.2 | **87.8% ± 1.8** | +7.7 (+2.9 points) |
+| Ensemble of 6 | 233 (88.3%) | **245 (92.8%)** | +12 (+4.5 points) |
+
+Per class, single-seed mean and ensemble (256 -> 512, of 24 each):
+
+| Class | Single mean | Ensemble |
+|---|---|---|
+| Hand clapping | 66.7% -> 71.5% | 18 -> 19 |
+| Air drums | 56.9% -> 66.0% | 15 -> 18 |
+| Air guitar | 56.9% -> 66.0% | 17 -> 18 |
+| Arm roll | 86.8% -> 87.5% | 21 -> 22 |
+| Other gestures | 79.9% -> 86.8% | 19 -> 24 |
+| The six rotations and waves | 94-100% | 23-24 -> 24 |
+
+Ensemble per subject: 24: 30 -> 32 of 33, 25: 19 -> 17 of 22, 26: 47 -> 47 of 55,
+27: 41 -> 43 of 44, 28: 47 -> 52 of 55, 29: 49 -> 54 of 55.
+
+* All six seeds gain (sign test p = 0.03; paired t = 3.0, 5 degrees of freedom). Seed 6 alone
+  gains 20; without it the mean gain is +5.2.
+* The gain is on the rhythm gestures and "other": air drums and air guitar +9 points each,
+  clapping +5, other +7. These were the classes the 256 network also failed on its own
+  training data, and 512 fits the training set better (85.6% vs 83.5% augmented).
+* Subject 25 is the only one that gets worse in the ensemble (86.4% -> 77.3%).
+* The ensemble is 6 recordings short of 95% (251 of 264). Clapping, air drums and air guitar
+  still account for 17 of its 19 errors.

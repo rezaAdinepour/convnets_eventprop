@@ -1,15 +1,15 @@
 # DVS Gesture with EventProp
 
-A small conv SNN (3 conv layers, 256 LIF hidden neurons, 11 outputs) trained on DVS Gesture
+A small conv SNN (3 conv layers, 256 or 512 LIF hidden neurons, 11 outputs) trained on DVS Gesture
 with mlGeNN's EventProp compiler. Layer sizes follow the surrogate-gradient model of
 Arfa et al. (2025); the training is EventProp.
 
 Test accuracy so far (264 recordings, trained on all 23 training subjects, last epoch):
 
-| Conv channels | 16/16/8 | 24/24/16 |
-|---|---|---|
-| One model, mean of 6 seeds | 83.9% ± 1.3 | 84.9% ± 1.2 |
-| Ensemble of the 6 seeds | 88.3% | 88.3% |
+| Conv channels, hidden neurons | 16/16/8, 256 | 24/24/16, 256 | 24/24/16, 512 |
+|---|---|---|---|
+| One model, mean of 6 seeds | 83.9% ± 1.3 | 84.9% ± 1.2 | 87.8% ± 1.8 |
+| Ensemble of the 6 seeds | 88.3% | 88.3% | 92.8% |
 
 Everything we tried, and what came of it, is in [NOTES.md](NOTES.md).
 
