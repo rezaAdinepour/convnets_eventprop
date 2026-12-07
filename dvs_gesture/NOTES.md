@@ -1803,3 +1803,15 @@ but the logged train loss is 0. mlGeNN records the loss at the first backward st
 and with a window the backward readout code only runs for t > T - window_end = 0, so the
 recording never happens; the gradient is not affected. `train.py` now leaves the train loss
 empty for windowed readouts, so these runs are compared on accuracy only.
+
+## Test analysis of runs trained on the validation split (`ensemble.py --test --split-runs`)
+
+Not a result and not a choice: every decision is already made. These runs were trained on 20
+subjects and judged on validation (fold 1, subjects 21-23); this measures the same networks on
+the test subjects, to see how far validation overestimates test for one and the same network.
+`--split-runs` lets `ensemble.py --test` take such runs; without it only `train_all` runs go on
+the test set, as before. Epoch 99, no SWA:
+
+* `full` seeds 1-3 (16/16/8, 256 hidden; `full_200` itself is no longer on disk)
+* `width_24` seeds 1-3 (24/24/16, 256 hidden)
+* `hidden_512` seeds 1-2 (24/24/16, 512 hidden)

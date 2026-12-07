@@ -1,6 +1,6 @@
 """Validation (or test) accuracy of single runs, their weight averages (SWA) and seed ensembles.
 
-    python ensemble.py WORK_DIR RUN_DIR [RUN_DIR ...] [--test]
+    python ensemble.py WORK_DIR RUN_DIR [RUN_DIR ...] [--test [--split-runs]]
 """
 import argparse
 import csv
@@ -25,9 +25,10 @@ DEFAULTS = dict(channels=list(CHANNELS), readout="avg_var_exp_weight", synapse="
 PER_RUN = ("seed", "run", "config", "cache_dir")
 
 
-def load_run_config(run_dir, test):
+def load_run_config(run_dir, test, split_runs=False):
     config = {**DEFAULTS, **json.loads((run_dir / "run_config.json").read_text())}
-    if bool(config.get("train_all")) != test:
+    # runs trained on the validation split only go on the test set as an analysis
+    if bool(config.get("train_all")) != test and not (test and split_runs):
         raise SystemExit(f"{run_dir}: only final (train_all) runs go on the test set, "
                          "and only with --test")
     if config.get("delay_layers"):
@@ -60,11 +61,16 @@ def main():
     parser.add_argument("--swa-epochs", type=int, default=20,
                         help="0: no SWA")
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--split-runs", action="store_true",
+                        help="with --test: also runs trained on the validation split "
+                             "(analysis only, never to choose anything)")
     parser.add_argument("--data", type=Path, default=DATA_DIR)
     args = parser.parse_args()
+    if args.split_runs and not args.test:
+        parser.error("--split-runs needs --test")
 
     run_dirs = [train_dir(d) for d in args.run_dirs]
-    configs = [load_run_config(d, args.test) for d in run_dirs]
+    configs = [load_run_config(d, args.test, args.split_runs) for d in run_dirs]
     shared = [{k: v for k, v in c.items() if k not in PER_RUN} for c in configs]
     for d, s in zip(run_dirs[1:], shared[1:]):
         different = sorted(k for k in set(s) | set(shared[0]) if s.get(k) != shared[0].get(k))
