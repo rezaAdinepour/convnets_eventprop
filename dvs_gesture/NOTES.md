@@ -1815,3 +1815,36 @@ the test set, as before. Epoch 99, no SWA:
 * `full` seeds 1-3 (16/16/8, 256 hidden; `full_200` itself is no longer on disk)
 * `width_24` seeds 1-3 (24/24/16, 256 hidden)
 * `hidden_512` seeds 1-2 (24/24/16, 512 hidden)
+
+Result (logs `Experiments/test_split_full.log`, `test_split_width_24.log`,
+`test_split_hidden_512.log`). Validation is the last-20-epoch mean on fold 1, test is epoch 99:
+
+| Network | Seed | Validation | Test | Gap |
+|---|---|---|---|---|
+| `full` (16/16/8, 256) | 1 / 2 / 3 | 90.7% / 89.2% / 89.1% | 83.7% / 81.8% / 81.4% | |
+| | mean | 89.7% | 82.3% (ensemble 85.6%) | -7.4 |
+| `width_24` (24/24/16, 256) | 1 / 2 / 3 | 92.2% / 92.1% / 95.0% | 86.4% / 86.4% / 85.6% | |
+| | mean | 93.1% | 86.1% (ensemble 89.0%) | -7.0 |
+| `hidden_512` (24/24/16, 512) | 1 / 2 | 93.3% / 92.4% | 85.2% / 86.4% | |
+| | mean | 92.8% | 85.8% (ensemble 87.9%) | -7.0 |
+
+The same networks, trained on 20 subjects for 100 epochs, against the final models (23
+subjects, 200 epochs, 6 seeds) on test:
+
+| | 100 epochs, 20 subjects | 200 epochs, 23 subjects | Difference |
+|---|---|---|---|
+| 16/16/8, 256 | 82.3% (3 seeds) | 83.9% (`final_aug`) | +1.6 |
+| 24/24/16, 256 | 86.1% (3 seeds) | 84.9% (`final_width`) | -1.2 |
+| 24/24/16, 512 | 85.8% (2 seeds) | 87.8% (`final_hidden`) | +2.0 |
+
+* Validation overestimates test by 7.0-7.4 points for the very same networks, so the gap
+  between our validation and test numbers is the test subjects being harder (subject 25: 10-17
+  of 22), not overfitting to validation.
+* Validation ranks the configurations as test does (16/16/8 clearly below the 24/24/16
+  networks), but not the seeds: `width_24_seed3` has the best validation (95.0%) and the lowest
+  test of the three (85.6%).
+* At 100 epochs on 20 subjects, 512 hidden neurons are not better than 256 on test (85.8% vs
+  86.1%, seeds 1-2: -3 and 0 recordings). The +2.9 points of `final_hidden` over `final_width`
+  appear only with 200 epochs and all 23 subjects; with 256, the longer final training was
+  1.2 points below these runs. Longer training does not help on test in every configuration,
+  so a 400-epoch run has to be judged on validation and is not a safe gain.
