@@ -100,6 +100,7 @@ def main():
                             tau_syn_ms=config.get("tau_syn_ms", TAU_SYN_MS),
                             channels=config["channels"], synapse=config["synapse"],
                             subtract_reset=config["subtract_reset"], readout=config["readout"],
+                            readout_start_ms=config.get("readout_start_ms"),
                             input_channels=input_channels(
                                 config["encoding"], config.get("count_levels", COUNT_LEVELS)),
                             recurrent_weight_sd=config["recurrent_weight_sd"],

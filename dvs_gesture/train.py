@@ -284,7 +284,9 @@ def main():
     parser.add_argument("--tau-syn-ms", type=float, default=TAU_SYN_MS)
     parser.add_argument("--synapse", choices=SYNAPSES, default="exponential")
     parser.add_argument("--subtract-reset", action="store_true")
-    parser.add_argument("--readout", choices=READOUTS, default="avg_var_exp_weight")
+    parser.add_argument("--readout", choices=list(READOUTS), default="avg_var_exp_weight")
+    parser.add_argument("--readout-start-ms", type=float, default=None,
+                        help="readout only from this time to the trial end; default: whole trial")
     parser.add_argument("--spiking-weight-sd", type=float, default=SPIKING_WEIGHT_SD)
     parser.add_argument("--recurrent-weight-sd", type=float, default=0.0, help="0: none")
     parser.add_argument("--adapt-beta", type=float, default=0.0,
@@ -354,6 +356,8 @@ def main():
     args.aug_stretch = tuple(args.aug_stretch)
     if args.aug_window_ms is not None and (args.crop_ms is not None or args.trial_ms is not None):
         parser.error("--aug-window-ms needs whole recordings: set crop_ms and trial_ms to null")
+    if args.readout_start_ms is not None and not 0 < args.readout_start_ms < (args.crop_ms or 0):
+        parser.error("--readout-start-ms must lie inside the cropped trial (0 < start < crop_ms)")
     if not 0 < args.aug_stretch[0] <= args.aug_stretch[1]:
         parser.error("--aug-stretch needs 0 < low <= high")
     args.tau_clamp = tuple(args.tau_clamp)
@@ -438,6 +442,8 @@ def main():
         print(f"Conv lr: {args.conv_lr_factor} x {args.lr}")
     if args.conv_init == "arfa":
         print(f"Conv start: kernels of Arfa et al. x {args.arfa_scale}")
+    if args.readout_start_ms is not None:
+        print(f"Readout: {args.readout} from {args.readout_start_ms:g} ms to the trial end")
     augment_rng = np.random.default_rng(args.seed)
 
     if 2 * peak_input + 2 > args.max_spikes:
@@ -475,7 +481,7 @@ def main():
         aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
         tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
         tau_clamp=args.tau_clamp, freeze=args.freeze, aug_blend=args.aug_blend,
-        hidden_size=args.hidden_size,
+        hidden_size=args.hidden_size, readout_start_ms=args.readout_start_ms,
         config=config_path, run=args.run,
         cache_dir=str(cache_dir) if cache_dir else None), indent=2))
 
@@ -485,7 +491,7 @@ def main():
                             args.channels, args.synapse, args.subtract_reset, args.readout,
                             input_channels(args.encoding, args.count_levels),
                             args.recurrent_weight_sd, args.adapt_beta, args.adapt_tau_ms,
-                            args.hidden_size)
+                            args.hidden_size, args.readout_start_ms)
     if args.conv_init == "arfa":
         load_arfa_conv(network, args.arfa_scale)
     print("Layers: " + ", ".join(f"{p.name} {p.shape}" for p in network.populations))

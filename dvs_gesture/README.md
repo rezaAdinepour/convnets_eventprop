@@ -113,6 +113,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `clip.json` | `best.json` without adjoint clipping |
 | `freeze.json` | `best.json` with the conv weights frozen at their start values |
 | `hidden.json` | `best.json` with 512 hidden neurons instead of 256 |
+| `readout_window.json` | `best.json` with 512 hidden neurons, the readout only from 1 or 2 s to the end of the trial (`--readout-start-ms`) |
 | `conv_lr.json` | `best.json` with another learning rate (x0.1 to x3) for the conv weights only |
 | `arfa_conv.json` | Diagnostic: conv layers started from the surrogate-gradient kernels of Arfa et al. (`--arfa-scale`), frozen or trained |
 | `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |

@@ -1781,3 +1781,18 @@ Ensemble per subject: 24: 30 -> 32 of 33, 25: 19 -> 17 of 22, 26: 47 -> 47 of 55
 * Subject 25 is the only one that gets worse in the ensemble (86.4% -> 77.3%).
 * The ensemble is 6 recordings short of 95% (251 of 264). Clapping, air drums and air guitar
   still account for 17 of its 19 errors.
+
+## Stage 10: readout from later in the trial (`configs/readout_window.json`)
+
+The output is read out as `AvgVarExpWeight` over the whole 4 s trial, weighted by
+exp(-t / 4 s): the first second counts about twice as much as the last. Clapping, air drums and
+air guitar differ mainly in rhythm, and the start of a trial may not hold enough of it to
+tell them apart. `--readout-start-ms S` reads out only from S to the end of the trial (mlGeNN's
+`window_start`; the exponential weight then starts at 1 at S). In mlGeNN's EventProp backward
+pass the readout weight is exp(-(1 - t_back / W)) with W = T - S, which is exactly the forward
+weight exp(-(t - S) / W) when the window ends at the trial end, so the gradient stays exact.
+Inference (`evaluate.py`, `ensemble.py`) uses the same window. The network itself is unchanged.
+
+Runs: `best.json` with 512 hidden neurons (the final model), S = 1000 and 2000 ms, seeds 1
+and 2 on fold 1, against `hidden_512_seed1` (133.4/143) and `hidden_512_seed2` (132.2/143).
+Fold 2 (`hidden_512_fold2_seed1/2`, both 135.4/153) follows for whichever start time is ahead.

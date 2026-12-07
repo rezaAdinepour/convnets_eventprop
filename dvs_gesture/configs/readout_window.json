@@ -1,0 +1,10 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "runs": {
+    "readout_1000_seed1": {"readout_start_ms": 1000, "seed": 1},
+    "readout_1000_seed2": {"readout_start_ms": 1000, "seed": 2},
+    "readout_2000_seed1": {"readout_start_ms": 2000, "seed": 1},
+    "readout_2000_seed2": {"readout_start_ms": 2000, "seed": 2}
+  }
+}

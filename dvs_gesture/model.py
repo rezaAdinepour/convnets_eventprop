@@ -6,6 +6,7 @@ from ml_genn.initializers import Normal, Uniform
 from ml_genn.losses import SparseCategoricalCrossentropy
 from ml_genn.neurons import LeakyIntegrate, LeakyIntegrateFire, SpikeInput, UserNeuron
 from ml_genn.optimisers import Adam
+from ml_genn.readouts import AvgVar, AvgVarExpWeight, MaxVar
 from ml_genn.regularisers import SpikeCount
 from ml_genn.synapses import Delta, Exponential
 
@@ -36,7 +37,7 @@ DELAY_LEARNING_RATE = 0.1
 
 DOWNSAMPLING = ("pool", "stride", "conv3-stride")
 SYNAPSES = ("exponential", "delta")
-READOUTS = ("avg_var_exp_weight", "avg_var", "max_var")
+READOUTS = {"avg_var_exp_weight": AvgVarExpWeight, "avg_var": AvgVar, "max_var": MaxVar}
 
 CHANNELS = (16, 16, 8)
 
@@ -52,7 +53,8 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
                   spiking_weight_sd=SPIKING_WEIGHT_SD, channels=CHANNELS,
                   synapse="exponential", subtract_reset=False, readout="avg_var_exp_weight",
                   input_channels=INPUT_SHAPE[2], recurrent_weight_sd=0.0,
-                  adapt_beta=0.0, adapt_tau_ms=ADAPT_TAU_MS, hidden_size=HIDDEN_SIZE):
+                  adapt_beta=0.0, adapt_tau_ms=ADAPT_TAU_MS, hidden_size=HIDDEN_SIZE,
+                  readout_start_ms=None):
     def lif():
         return LeakyIntegrateFire(v_thresh=1.0, tau_mem=tau_mem_ms,
                                   relative_reset=subtract_reset)
@@ -118,10 +120,13 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
                            spiking_synapse(), name="recurrent")
         elif recurrent_weight_sd > 0:
             raise ValueError("A recurrent connection needs the hidden layer")
+        # the readout can skip the start of the trial (window runs to the trial end)
+        output_readout = (readout if readout_start_ms is None
+                          else READOUTS[readout](window_start=readout_start_ms))
         # same output drive at the start whatever the hidden size
         output_sd = OUTPUT_WEIGHT_SD * ((HIDDEN_SIZE / hidden_size) ** 0.5 if hidden else 1.0)
         Layer(Dense(Normal(mean=0.0, sd=output_sd), **delay("output")),
-              LeakyIntegrate(tau_mem=TAU_MEM_MS, readout=readout),
+              LeakyIntegrate(tau_mem=TAU_MEM_MS, readout=output_readout),
               NUM_CLASSES, synapse=Exponential(tau_syn_ms), name="output",
               **layer_delay("output"))
     return network

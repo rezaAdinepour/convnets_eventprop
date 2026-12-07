@@ -194,6 +194,7 @@ def main():
                             synapse=config.get("synapse", "exponential"),
                             subtract_reset=config.get("subtract_reset", False),
                             readout=config.get("readout", "avg_var_exp_weight"),
+                            readout_start_ms=config.get("readout_start_ms"),
                             input_channels=input_channels(
                                 config["encoding"], config.get("count_levels", COUNT_LEVELS)),
                             adapt_beta=config.get("adapt_beta", 0.0),
