@@ -38,7 +38,7 @@ PyGeNN 5.5.0, Tonic 1.5.0 and EvDownsampling (`anindyaghosh/EvDownsampling`) at
   21-23 for validation (143). The official test set (subjects 24-29, 264) is only
   used by `evaluate.py --test`.
 * `val_subjects` (`--val-subjects`) picks other validation subjects. Fold 2 is subjects 1-3
-  (14 sessions, 154 recordings; training on subjects 4-23, 923 recordings).
+  (153 recordings, as every fold-2 run reports; training on subjects 4-23, 924 recordings).
 * Denoise (10 ms), downsample 128x128 to 32x32, add a one-pixel silent border (34x34x2).
 * Whole recordings at 1 ms bins. By default all trials last as long as the longest
   recording (18,454 ms) and shorter recordings are followed by silence.
