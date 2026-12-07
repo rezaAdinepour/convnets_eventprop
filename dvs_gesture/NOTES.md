@@ -1796,3 +1796,10 @@ Inference (`evaluate.py`, `ensemble.py`) uses the same window. The network itsel
 Runs: `best.json` with 512 hidden neurons (the final model), S = 1000 and 2000 ms, seeds 1
 and 2 on fold 1, against `hidden_512_seed1` (133.4/143) and `hidden_512_seed2` (132.2/143).
 Fold 2 (`hidden_512_fold2_seed1/2`, both 135.4/153) follows for whichever start time is ahead.
+
+Smoke (`20261207_220620_readout_1000_seed1`, 2 epochs): it compiles and learns (train 135 and
+235 of 934, validation 31 and 63 of 143, against 123/188 and 31/25 for `hidden_512_seed1`),
+but the logged train loss is 0. mlGeNN records the loss at the first backward step (t = 0),
+and with a window the backward readout code only runs for t > T - window_end = 0, so the
+recording never happens; the gradient is not affected. `train.py` now leaves the train loss
+empty for windowed readouts, so these runs are compared on accuracy only.

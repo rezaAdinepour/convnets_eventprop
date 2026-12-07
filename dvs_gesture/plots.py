@@ -87,7 +87,8 @@ def plot_training(run_dir, output):
                  label="Validation")
     acc.set_ylabel("Accuracy (%)")
     acc.legend(frameon=False)
-    loss.plot(epoch, [float(r["train_loss"]) for r in rows])
+    # empty for windowed readouts, where mlGeNN does not record the loss
+    loss.plot(epoch, [float(r["train_loss"] or "nan") for r in rows])
     loss.set_ylabel("Train loss")
     for ax in (acc, loss):
         ax.set_xlabel("Epoch")

@@ -574,17 +574,21 @@ def main():
 
             train = train_metrics[output_pop]
 
-            train_loss = float(np.mean(train_data["loss"]))
+            # mlGeNN records the loss at the first backward step, which a readout window
+            # that ends at the trial end skips, so it stays 0 there: leave it empty
+            train_loss = (float(np.mean(train_data["loss"])) if args.readout_start_ms is None
+                          else float("nan"))
             # inf only means a softmax probability of the true class underflowed to 0 in the
             # recorded -log(p); the gradient uses p itself and stays finite
-            if np.isnan(train_loss):
+            if np.isnan(train_loss) and args.readout_start_ms is None:
                 raise FloatingPointError(f"Training loss is nan in epoch {epoch}")
             val_correct = val_total = ""
             if val_metrics is not None:
                 val_correct = val_metrics[output_pop].correct
                 val_total = val_metrics[output_pop].total
             metrics_log.write(epoch=epoch, train_correct=train.correct, train_total=train.total,
-                              train_loss=train_loss, val_correct=val_correct,
+                              train_loss="" if np.isnan(train_loss) else train_loss,
+                              val_correct=val_correct,
                               val_total=val_total, seconds=round(perf_counter() - start, 1),
                               lr=args.lr * lr_factor(epoch, args.lr_schedule, args.epochs,
                                                      args.warmup_epochs))
