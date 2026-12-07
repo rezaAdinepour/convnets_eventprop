@@ -1723,3 +1723,20 @@ epoch 38, train (augmented) 82.7%, against 132.6 (86.7%) for `width_24_fold2_see
 All four runs gain, and the mean over the four is +2.1 recordings, so 512 passes the gate set
 above and goes into the final models (`final_hidden.json`). The gain is uneven: +1.0 on fold 1
 and +3.2 on fold 2.
+
+### Final runs with 512 hidden neurons (training only)
+
+`final_hidden_seed1-6` (`20261206_110658`, `_164812`, `_223236`, `20261207_041740`, `_100315`,
+`_155425`): all 200 epochs finished, epoch-199 checkpoints present, no buffer errors, about
+103 s per epoch (as `final_width`). Training accuracy (augmented, epochs 180-199) against
+`final_width` of the same seed:
+
+| Seed | 1 | 2 | 3 | 4 | 5 | 6 | Mean |
+|---|---|---|---|---|---|---|---|
+| 256 (`final_width`) | 85.4% | 84.0% | 83.5% | 83.0% | 82.0% | 82.8% | 83.5% |
+| 512 (`final_hidden`) | 86.2% | 86.2% | 86.6% | 84.5% | 85.0% | 85.3% | 85.6% |
+| Train loss, 256 / 512 | 0.496 / 0.466 | 0.541 / 0.468 | 0.566 / 0.449 | 0.559 / 0.514 | 0.594 / 0.500 | 0.577 / 0.493 | |
+
+512 fits better in every seed (+2.2 points on average, lower loss in all six). Activity at
+epoch 199 is the same as `final_width` (conv1/conv2/conv3/hidden 50/66/86/97 spikes per neuron
+per training gesture; busiest neuron at most 2379, far below the 4000 a ring holds per trial).
