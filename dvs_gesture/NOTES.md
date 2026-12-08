@@ -1804,6 +1804,25 @@ and with a window the backward readout code only runs for t > T - window_end = 0
 recording never happens; the gradient is not affected. `train.py` now leaves the train loss
 empty for windowed readouts, so these runs are compared on accuracy only.
 
+Result (fold 1, last-20-epoch means; validation in recordings of 143):
+
+| Run | Train | Validation | Against `hidden_512` |
+|---|---|---|---|
+| `hidden_512_seed1` (whole trial) | 83.3% | 133.4 (93.3%) | |
+| `hidden_512_seed2` (whole trial) | 83.8% | 132.2 (92.4%) | |
+| `readout_1000_seed1` | 77.2% | 123.3 (86.2%) | -10.1 |
+| `readout_1000_seed2` | 76.4% | 122.6 (85.7%) | -9.6 |
+| `readout_2000_seed1` | 76.6% | 126.0 (88.1%) | -7.4 |
+| `readout_2000_seed2` | 75.8% | 123.9 (86.6%) | -8.3 |
+
+Rejected: -7 to -10 recordings on every run, far past the +2 rule, so fold 2 is not run.
+Train accuracy drops as much (6-8 points), so the network fits worse, it does not overfit.
+Learning is slower from the start (validation at epoch 9: 64-77% against 83-84%). Our neurons
+only remember about 50 ms (hidden tau_mem 50 ms, output 20 ms), so whatever happens before
+the window barely reaches the readout: skipping the first 1-2 s throws away a quarter to half
+of each gesture instead of focusing on its rhythm. S = 2000 against 1000 (+1.4 and +1.3) is
+within seed noise. The whole-trial `AvgVarExpWeight` readout stays.
+
 ## Test analysis of runs trained on the validation split (`ensemble.py --test --split-runs`)
 
 Not a result and not a choice: every decision is already made. These runs were trained on 20
