@@ -1,0 +1,14 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "runs": {
+    "cv_01-03": {"val_subjects": [1, 2, 3]},
+    "cv_04-06": {"val_subjects": [4, 5, 6]},
+    "cv_07-09": {"val_subjects": [7, 8, 9]},
+    "cv_10-12": {"val_subjects": [10, 11, 12]},
+    "cv_13-15": {"val_subjects": [13, 14, 15]},
+    "cv_16-18": {"val_subjects": [16, 17, 18]},
+    "cv_19-20": {"val_subjects": [19, 20]},
+    "cv_21-23": {"val_subjects": [21, 22, 23]}
+  }
+}

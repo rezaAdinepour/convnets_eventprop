@@ -84,6 +84,23 @@ Each run gets its own folder `results/dvs_gesture_<date>_<time>_<run>/` with:
 To keep data, cache or results somewhere else, set `DVS_GESTURE_DATA`, `DVS_GESTURE_CACHE`
 and `DVS_GESTURE_RESULTS`.
 
+## Cross-validation
+
+`configs/cv8.json` splits the 23 training subjects into 8 validation folds (3 subjects each,
+19-20 has 2) for the 24/24/16 network with 512 hidden neurons. Run the smoke config once
+first, so the data is unpacked before several jobs start, then one job per fold, each with
+its own cache folder (the encoding is built on the GPU in the cache folder):
+
+```bash
+python run.py configs/smoke.json
+python run.py configs/cv8.json --runs cv_01-03 --cache cache/cv_01-03
+python run.py configs/cv8.json --runs cv_04-06 --cache cache/cv_04-06
+# ... and so on for cv_07-09, cv_10-12, cv_13-15, cv_16-18, cv_19-20, cv_21-23
+```
+
+`--seed 2` or `--epochs 400` work as for any other config. Compare configurations by the mean
+over the 8 folds of each run's last-20-epoch validation accuracy (`summary.txt`).
+
 ## Test set
 
 Only runs trained on all training subjects (`final.json`, `final_width.json`) go on the
@@ -115,6 +132,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `hidden.json` | `best.json` with 512 hidden neurons instead of 256 |
 | `readout_window.json` | `best.json` with 512 hidden neurons, the readout only from 1 or 2 s to the end of the trial (`--readout-start-ms`) |
 | `aug_anneal.json` | `best.json` with 512 hidden neurons, augmentation fading out over the last 20 or 40 epochs (`--aug-anneal-epochs`) |
+| `cv8.json` | `best.json` with 512 hidden neurons on each of 8 validation folds (see Cross-validation) |
 | `conv_lr.json` | `best.json` with another learning rate (x0.1 to x3) for the conv weights only |
 | `arfa_conv.json` | Diagnostic: conv layers started from the surrogate-gradient kernels of Arfa et al. (`--arfa-scale`), frozen or trained |
 | `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |

@@ -561,7 +561,8 @@ def main():
                                        example_timesteps)
             if augment and strength > 0:
                 before = sum(len(s.spike_times) for s in epoch_x)
-                zoom = tuple(1.0 + strength * (z - 1.0) for z in args.aug_zoom)
+                zoom = (args.aug_zoom if strength == 1 else
+                        tuple(1.0 + strength * (z - 1.0) for z in args.aug_zoom))
                 epoch_x = augment_spikes(epoch_x, augment_rng, args.aug_shift_px * strength,
                                          zoom, args.aug_rotate_deg * strength)
                 kept = sum(len(s.spike_times) for s in epoch_x) / before
