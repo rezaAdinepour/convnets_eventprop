@@ -1,0 +1,10 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "runs": {
+    "aug_strong_seed1": {"aug_shift_px": 6, "aug_zoom": [0.7, 1.3], "aug_rotate_deg": 15, "seed": 1},
+    "aug_strong_seed2": {"aug_shift_px": 6, "aug_zoom": [0.7, 1.3], "aug_rotate_deg": 15, "seed": 2},
+    "aug_stronger_seed1": {"aug_shift_px": 8, "aug_zoom": [0.6, 1.4], "aug_rotate_deg": 20, "seed": 1},
+    "aug_stronger_seed2": {"aug_shift_px": 8, "aug_zoom": [0.6, 1.4], "aug_rotate_deg": 20, "seed": 2}
+  }
+}

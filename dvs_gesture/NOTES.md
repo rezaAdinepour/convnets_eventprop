@@ -1908,3 +1908,20 @@ fade-out the paired runs differ by at most 1.4 per 10-epoch mean (GPU noise only
   subjects: the augmentation is still regularising at epoch 99, and taking it away overfits.
 * Stronger spatial augmentation (shift, zoom, rotation) has never been tried; only the one
   setting of stage A (shift +-4 px, zoom 0.8-1.2, rotation +-10 deg).
+
+## Stage 12: stronger augmentation (`configs/aug_strong.json`)
+
+Taking the augmentation away at the end overfits (stage 11), and the logged training accuracy
+on augmented data (83-84%) is still below validation, so the augmentation is the main thing
+keeping the network general. Only one strength has ever been used (shift +-4 px, zoom 0.8-1.2,
+rotation +-10 deg). Two stronger ones, everything else `best.json` with 512 hidden neurons:
+
+* `aug_strong`: 1.5x, shift +-6 px, zoom 0.7-1.3, rotation +-15 deg
+* `aug_stronger`: 2x, shift +-8 px, zoom 0.6-1.4, rotation +-20 deg
+
+The frame is 32x32 px, so +-8 px moves a gesture by up to a quarter of the frame and part of
+it can fall off the edge; the log shows the share of input spikes kept. The random draws are the
+same uniform numbers as in the base, only scaled, so each run is paired with its seed's base
+(`hidden_512_seed1` 133.4/143, `hidden_512_seed2` 132.2/143). The input buffer already allows 4x
+the spikes of a recording, more than a zoom of 1.4 can add (1.96x), and `train.py` stops if
+an epoch would need more. Fold 2 follows for whichever strength is ahead by at least +2.
