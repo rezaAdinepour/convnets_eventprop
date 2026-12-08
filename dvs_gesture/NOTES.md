@@ -1884,3 +1884,27 @@ Runs: `best.json` with 512 hidden neurons, N = 20 and 40, seeds 1 and 2 on fold 
 `hidden_512_seed1` (133.4/143) and `hidden_512_seed2` (132.2/143). The last-20-epoch mean then
 covers (part of) the fade-out, which is also what the final models use at epoch 199. Fold 2
 follows for whichever N is ahead by at least +2 recordings.
+
+Result (fold 1, last-20-epoch means; validation in recordings of 143; `anneal_40_seed2`
+stopped after 2 epochs when its terminal was closed and is not repeated, see below):
+
+| Run | Train | Validation | Against `hidden_512` |
+|---|---|---|---|
+| `hidden_512_seed1` | 83.3% | 133.4 (93.3%) | |
+| `hidden_512_seed2` | 83.8% | 132.2 (92.4%) | |
+| `anneal_20_seed1` | 89.2% | 133.2 (93.1%) | -0.2 |
+| `anneal_20_seed2` | 89.7% | 133.1 (93.1%) | +0.9 |
+| `anneal_40_seed1` | 91.8% | 129.6 (90.6%) | -3.8 |
+
+10-epoch validation means, epochs 80-89 / 90-99: seed 1 base 133.0 / 133.9, N = 20 133.1 /
+133.2, N = 40 129.9 / 129.2; seed 2 base 132.1 / 132.2, N = 20 132.7 / 133.5. Before the
+fade-out the paired runs differ by at most 1.4 per 10-epoch mean (GPU noise only).
+
+* Rejected. N = 20 gives +0.35 on average; N = 40 costs 3.8 on seed 1, and seed 2 would need
+  +7.8 to bring the mean to +2, so it is not rerun.
+* As the augmentation fades, training accuracy rises from 83% to 91-93% (on nearly or fully
+  unaugmented data at the end), but validation stays flat (N = 20) or falls (N = 40). The
+  network can fit more of its training recordings, but that does not carry over to new
+  subjects: the augmentation is still regularising at epoch 99, and taking it away overfits.
+* Stronger spatial augmentation (shift, zoom, rotation) has never been tried; only the one
+  setting of stage A (shift +-4 px, zoom 0.8-1.2, rotation +-10 deg).
