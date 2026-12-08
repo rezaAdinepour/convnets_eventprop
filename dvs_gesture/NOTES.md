@@ -1869,3 +1869,18 @@ subjects, 200 epochs, 6 seeds) on test:
   differences (-1.2 to +2.0 points) are about one seed sd of a single model (1.2-1.8 points)
   with 2-3 seeds on one side. It neither shows nor rules out a gain from longer training; that
   has to be measured on validation (200 against 400 epochs, same data).
+
+## Stage 11: augmentation fading out (`configs/aug_anneal.json`)
+
+With augmentation the 512 network reaches only 83-84% on the augmented training data but
+92-93% on validation, so the last epochs still learn mostly the shifted, zoomed and rotated
+versions. `--aug-anneal-epochs N` keeps the full augmentation until the last N epochs, then
+scales shift, rotation and zoom range (and the blend share, if used) linearly down to none in
+the last epoch, so the network ends on the real recordings while the lr is already small
+(cosine). Until the fade-out starts the random draws are the same as without it, so each run is
+paired with the baseline of its seed up to that epoch (GPU noise aside).
+
+Runs: `best.json` with 512 hidden neurons, N = 20 and 40, seeds 1 and 2 on fold 1, against
+`hidden_512_seed1` (133.4/143) and `hidden_512_seed2` (132.2/143). The last-20-epoch mean then
+covers (part of) the fade-out, which is also what the final models use at epoch 199. Fold 2
+follows for whichever N is ahead by at least +2 recordings.

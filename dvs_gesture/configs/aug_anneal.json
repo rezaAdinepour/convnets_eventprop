@@ -1,0 +1,10 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "runs": {
+    "anneal_20_seed1": {"aug_anneal_epochs": 20, "seed": 1},
+    "anneal_20_seed2": {"aug_anneal_epochs": 20, "seed": 2},
+    "anneal_40_seed1": {"aug_anneal_epochs": 40, "seed": 1},
+    "anneal_40_seed2": {"aug_anneal_epochs": 40, "seed": 2}
+  }
+}

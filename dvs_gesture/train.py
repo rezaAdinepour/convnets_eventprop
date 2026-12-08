@@ -194,6 +194,14 @@ class TauLog(Callback):
                            at_max=np.mean(tau >= self.clamp[1]))
 
 
+def aug_strength(epoch, epochs, anneal_epochs):
+    """Full augmentation, then linearly down to none over the last anneal_epochs epochs."""
+    left = epochs - 1 - epoch
+    if anneal_epochs == 0 or left >= anneal_epochs:
+        return 1.0
+    return left / anneal_epochs
+
+
 def initial_tau(n, tau_init, tau_mem_ms, rng):
     if tau_init is None:
         return np.full(n, tau_mem_ms)
@@ -304,6 +312,8 @@ def main():
                         metavar=("LOW", "HIGH"), help="random time stretch of the windows")
     parser.add_argument("--aug-blend", type=float, default=0.0,
                         help="share of training recordings replaced by a same-class blend")
+    parser.add_argument("--aug-anneal-epochs", type=int, default=0,
+                        help="augmentation fades out over the last N epochs (none in the last)")
     parser.add_argument("--freeze", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
                         default=[], help="layers whose input weights stay at their start values")
     parser.add_argument("--conv-init", choices=("random", "arfa"), default="random",
@@ -379,6 +389,10 @@ def main():
                                 or "hidden" in args.tau_layers):
         parser.error("--adapt-beta needs the hidden layer, the plain reset and no hidden tau")
     augment = args.aug_shift_px > 0 or args.aug_rotate_deg > 0 or args.aug_zoom != (1.0, 1.0)
+    if not 0 <= args.aug_anneal_epochs <= args.epochs:
+        parser.error("--aug-anneal-epochs must be between 0 and --epochs")
+    if args.aug_anneal_epochs and not (augment or args.aug_blend > 0):
+        parser.error("--aug-anneal-epochs needs some augmentation to fade out")
 
     np.random.seed(args.seed)
     config_path = str(args.config.resolve()) if args.config else None
@@ -436,6 +450,8 @@ def main():
               f"{args.aug_zoom[1]}, rotation +-{args.aug_rotate_deg} deg")
     if args.aug_blend > 0:
         print(f"Blend: {args.aug_blend:.0%} of the training recordings each epoch")
+    if args.aug_anneal_epochs:
+        print(f"Augmentation fades out over the last {args.aug_anneal_epochs} epochs")
     if args.freeze:
         print("Frozen (weights stay at their start values): " + ", ".join(args.freeze))
     if args.conv_lr_factor != 1.0:
@@ -481,6 +497,7 @@ def main():
         aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
         tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
         tau_clamp=args.tau_clamp, freeze=args.freeze, aug_blend=args.aug_blend,
+        aug_anneal_epochs=args.aug_anneal_epochs,
         hidden_size=args.hidden_size, readout_start_ms=args.readout_start_ms,
         config=config_path, run=args.run,
         cache_dir=str(cache_dir) if cache_dir else None), indent=2))
@@ -537,15 +554,20 @@ def main():
             if window is not None:
                 epoch_x = random_windows(train_x, train_len, window, augment_rng,
                                          args.aug_stretch)
-            if args.aug_blend > 0:
-                epoch_x = blend_spikes(epoch_x, train_y, augment_rng, args.aug_blend,
+            # until the fade-out starts the random draws are the same as without it
+            strength = aug_strength(epoch, args.epochs, args.aug_anneal_epochs)
+            if args.aug_blend > 0 and strength > 0:
+                epoch_x = blend_spikes(epoch_x, train_y, augment_rng, args.aug_blend * strength,
                                        example_timesteps)
-            if augment:
+            if augment and strength > 0:
                 before = sum(len(s.spike_times) for s in epoch_x)
-                epoch_x = augment_spikes(epoch_x, augment_rng, args.aug_shift_px,
-                                         args.aug_zoom, args.aug_rotate_deg)
+                zoom = tuple(1.0 + strength * (z - 1.0) for z in args.aug_zoom)
+                epoch_x = augment_spikes(epoch_x, augment_rng, args.aug_shift_px * strength,
+                                         zoom, args.aug_rotate_deg * strength)
                 kept = sum(len(s.spike_times) for s in epoch_x) / before
                 kept = f", augmented input keeps {kept:.1%} of the spikes"
+            if strength < 1:
+                kept += f", augmentation at {strength:.0%}"
             if args.batch_size * calc_max_spikes(epoch_x) > input_buffer:
                 raise ValueError(f"Augmented input needs more than {input_buffer} spikes")
             limit_logger = AdjointLimitLog(limit_log, hidden_layers)
