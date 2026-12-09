@@ -1966,3 +1966,31 @@ The logged training accuracy is on the drawn, harder epoch, so it is lower by de
 validation only. Runs: λ = 0.25 and 0.5, seeds 1 and 2, `best.json` with 512 hidden neurons,
 against `hidden_512_seed1` (133.4/143) and `hidden_512_seed2` (132.2/143). Not paired draw by
 draw with the base (the epoch order and the augmentation draws differ).
+
+Result (fold 1, last-20-epoch means; validation in recordings of 143):
+
+| Run | Train (drawn, augmented) | Validation | Against `hidden_512` |
+|---|---|---|---|
+| `hidden_512_seed1` | 83.3% | 133.4 (93.3%) | |
+| `hidden_512_seed2` | 83.8% | 132.2 (92.4%) | |
+| `hard_25_seed1` | 80.7% | 133.5 (93.4%) | +0.1 |
+| `hard_25_seed2` | 80.2% | 134.1 (93.8%) | +1.9 |
+| `hard_50_seed1` | 76.7% | 135.2 (94.5%) | +1.8 |
+| `hard_50_seed2` | 76.8% | 131.2 (91.8%) | -1.0 |
+
+Validation in 20-epoch means, epochs 40-59 / 60-79 / 80-99: base 127.2 / 131.9 / 133.4 and
+129.3 / 131.8 / 132.2; `hard_25` 128.0 / 131.7 / 133.5 and 129.9 / 131.8 / 134.1; `hard_50`
+129.1 / 133.6 / 135.2 and 127.8 / 130.7 / 131.2.
+
+* Rejected by the +2 rule: λ = 0.25 gains +1.0 on average, λ = 0.5 +0.4. λ = 0.25 is level or
+  better in both seeds, the only change since Stage 9 that is, but the gain is within the
+  seed-to-seed spread of the base (1.2). λ = 0.5 splits: the best last-20 mean so far on
+  seed 1, worse on seed 2 (130-132 over its last 20 epochs).
+* Clapping stays the hardest training class to the end (mean hardness 0.56-0.63 at epoch 99,
+  drawn 102-122 times per epoch against 85 for an even share); air drums, air guitar and other
+  follow (0.40-0.48); the arm rotations are easiest (0.08-0.22). Showing clapping more often
+  does not make it easy, so its errors look like a limit of the input or the model rather
+  than of how often it is seen.
+* λ = 0.25 is still rising at the end (+1.8 and +2.3 from epochs 60-79 to 80-99, against +1.5
+  and +0.4 for the base); a 200-epoch or fold-2 comparison would settle it, but on this
+  evidence it is not worth the default.
