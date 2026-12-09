@@ -133,6 +133,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `readout_window.json` | `best.json` with 512 hidden neurons, the readout only from 1 or 2 s to the end of the trial (`--readout-start-ms`) |
 | `aug_anneal.json` | `best.json` with 512 hidden neurons, augmentation fading out over the last 20 or 40 epochs (`--aug-anneal-epochs`) |
 | `aug_strong.json` | `best.json` with 512 hidden neurons, 1.5x and 2x stronger shift, zoom and rotation |
+| `hard_examples.json` | `best.json` with 512 hidden neurons, 25% or 50% of each epoch drawn by how badly a recording was classified last time (`--hard-mix`) |
 | `cv8.json` | `best.json` with 512 hidden neurons on each of 8 validation folds (see Cross-validation) |
 | `conv_lr.json` | `best.json` with another learning rate (x0.1 to x3) for the conv weights only |
 | `arfa_conv.json` | Diagnostic: conv layers started from the surrogate-gradient kernels of Arfa et al. (`--arfa-scale`), frozen or trained |

@@ -1,0 +1,10 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "runs": {
+    "hard_25_seed1": {"hard_mix": 0.25, "seed": 1},
+    "hard_25_seed2": {"hard_mix": 0.25, "seed": 2},
+    "hard_50_seed1": {"hard_mix": 0.5, "seed": 1},
+    "hard_50_seed2": {"hard_mix": 0.5, "seed": 2}
+  }
+}

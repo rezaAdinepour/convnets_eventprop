@@ -1947,3 +1947,22 @@ Validation in 20-epoch means, epochs 40-59 / 60-79 / 80-99: base 127.2 / 131.9 /
 * 1.5x starts slower and is still catching up at epoch 99 (+3.3 and +1.6 from epochs 60-79 to
   80-99, against +1.5 and +0.4 for the base). It might pay off with 200 epochs, but that is a
   guess; it would need its own 200-epoch comparison.
+
+## Stage 13: hard examples (`configs/hard_examples.json`)
+
+The errors are concentrated in a few classes (clapping, other, air drums, air guitar) and
+subjects, on the training set as well as on test. A loss that weights hard examples (focal
+loss) would need a new loss in mlGeNN's EventProp compiler, so instead the hard recordings are
+shown more often. `--hard-mix λ`: each epoch keeps its length (934 recordings), but λ of it is
+drawn with replacement in proportion to 1 - p(true class), and the rest is a random (1 - λ)
+share of the recordings, once each. p is the softmax of the readout, as in the loss, from the
+last time the recording was trained on (its augmented version, before that batch's update); all
+are equal at the start. A custom metric (`OutputAccuracy`, a `SparseCategoricalAccuracy` that
+keeps each readout) gives the per-recording outputs; mlGeNN's shuffle is off so the outputs can
+be matched to the drawn order, which is random already. `hard_examples.csv` logs the draws and
+mean hardness per class each epoch. With λ = 0 nothing changes.
+
+The logged training accuracy is on the drawn, harder epoch, so it is lower by design; compare on
+validation only. Runs: λ = 0.25 and 0.5, seeds 1 and 2, `best.json` with 512 hidden neurons,
+against `hidden_512_seed1` (133.4/143) and `hidden_512_seed2` (132.2/143). Not paired draw by
+draw with the base (the epoch order and the augmentation draws differ).

@@ -8,6 +8,7 @@ from time import perf_counter
 import numpy as np
 from ml_genn.callbacks import (Callback, Checkpoint, OptimiserParamSchedule, SpikeRecorder,
                                VarRecorder)
+from ml_genn.metrics import SparseCategoricalAccuracy
 from ml_genn.serialisers import Numpy
 from ml_genn.utils.data import calc_max_spikes
 
@@ -15,7 +16,7 @@ from data import (BETA, COUNT_LEVELS, ENCODINGS, TAU_ACCUMULATOR_MS, TAU_THETA_M
                   VALIDATION_SUBJECTS, augment_spikes, augmentation_growth, blend_spikes,
                   count_level_spikes, crop_window, max_window_spikes, peak_window_spikes,
                   random_windows, encode_recordings, input_channels, load_dataset,
-                  max_spikes_per_neuron, split_train_validation)
+                  NUM_CLASSES, max_spikes_per_neuron, split_train_validation)
 from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, HIDDEN_SIZE,
                    INIT_DELAY_MS,
                    LAYER_NAMES, DOWNSAMPLING, LEARNING_RATE, MAX_DELAY_MS, MAX_SPIKES,
@@ -202,6 +203,27 @@ def aug_strength(epoch, epochs, anneal_epochs):
     return left / anneal_epochs
 
 
+class OutputAccuracy(SparseCategoricalAccuracy):
+    """Accuracy that also keeps every example's readout, in batch order."""
+    def update(self, state, y_true, y_pred, communicator):
+        super().update(state, y_true, y_pred, communicator)
+        state.outputs.append(np.array(y_pred, copy=True))
+
+    def create_state(self):
+        state = super().create_state()
+        state.outputs = []
+        return state
+
+
+def true_class_prob(outputs, labels):
+    # softmax of the readout, as in the loss
+    z = np.concatenate(outputs)
+    z = z - z.max(axis=1, keepdims=True)
+    p = np.exp(z)
+    p /= p.sum(axis=1, keepdims=True)
+    return p[np.arange(len(labels)), labels]
+
+
 def initial_tau(n, tau_init, tau_mem_ms, rng):
     if tau_init is None:
         return np.full(n, tau_mem_ms)
@@ -314,6 +336,9 @@ def main():
                         help="share of training recordings replaced by a same-class blend")
     parser.add_argument("--aug-anneal-epochs", type=int, default=0,
                         help="augmentation fades out over the last N epochs (none in the last)")
+    parser.add_argument("--hard-mix", type=float, default=0.0,
+                        help="share of each epoch drawn by how badly a recording was "
+                             "classified last time instead of once each (0: off)")
     parser.add_argument("--freeze", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
                         default=[], help="layers whose input weights stay at their start values")
     parser.add_argument("--conv-init", choices=("random", "arfa"), default="random",
@@ -393,6 +418,8 @@ def main():
         parser.error("--aug-anneal-epochs must be between 0 and --epochs")
     if args.aug_anneal_epochs and not (augment or args.aug_blend > 0):
         parser.error("--aug-anneal-epochs needs some augmentation to fade out")
+    if not 0 <= args.hard_mix <= 1:
+        parser.error("--hard-mix must be in [0, 1]")
 
     np.random.seed(args.seed)
     config_path = str(args.config.resolve()) if args.config else None
@@ -452,6 +479,8 @@ def main():
         print(f"Blend: {args.aug_blend:.0%} of the training recordings each epoch")
     if args.aug_anneal_epochs:
         print(f"Augmentation fades out over the last {args.aug_anneal_epochs} epochs")
+    if args.hard_mix > 0:
+        print(f"Hard examples: {args.hard_mix:.0%} of each epoch drawn by 1 - p(true class)")
     if args.freeze:
         print("Frozen (weights stay at their start values): " + ", ".join(args.freeze))
     if args.conv_lr_factor != 1.0:
@@ -461,6 +490,9 @@ def main():
     if args.readout_start_ms is not None:
         print(f"Readout: {args.readout} from {args.readout_start_ms:g} ms to the trial end")
     augment_rng = np.random.default_rng(args.seed)
+    hard_rng = np.random.default_rng([args.seed, 2])
+    # 1 - p(true class) when each recording was last trained on; all equal at the start
+    hardness = np.ones(len(train_x))
 
     if 2 * peak_input + 2 > args.max_spikes:
         raise ValueError(f"An input neuron fires {peak_input} times; "
@@ -497,7 +529,7 @@ def main():
         aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
         tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
         tau_clamp=args.tau_clamp, freeze=args.freeze, aug_blend=args.aug_blend,
-        aug_anneal_epochs=args.aug_anneal_epochs,
+        aug_anneal_epochs=args.aug_anneal_epochs, hard_mix=args.hard_mix,
         hidden_size=args.hidden_size, readout_start_ms=args.readout_start_ms,
         config=config_path, run=args.run,
         cache_dir=str(cache_dir) if cache_dir else None), indent=2))
@@ -530,6 +562,9 @@ def main():
     metrics_log = CSVLog("metrics.csv", ["epoch", "train_correct", "train_total", "train_loss",
                                          "val_correct", "val_total", "seconds", "lr"])
     spikes_log = CSVLog("spikes.csv", ACTIVITY_FIELDS)
+    hard_log = None
+    if args.hard_mix > 0:
+        hard_log = CSVLog("hard_examples.csv", ["epoch", "class", "draws", "mean_hardness"])
     limit_log = CSVLog("adjoint_limits.csv", ["epoch", "layer", "limit", "zero_fraction"])
     if args.lambda_epochs:
         lambda_log = CSVLog("lambda_trace.csv", [
@@ -550,14 +585,32 @@ def main():
         compiled.save(("initial",), Numpy("checkpoints"))
         for epoch in range(args.epochs):
             start = perf_counter()
-            epoch_x, kept = train_x, ""
+            epoch_x, epoch_y, epoch_len, kept, drawn = train_x, train_y, train_len, "", ""
+            order = None
+            if args.hard_mix > 0:
+                # same epoch length: a random share of the recordings makes way for draws
+                # weighted by hardness, so hard ones come more often and none is dropped for good
+                n = len(train_x)
+                extra = round(args.hard_mix * n)
+                weight = hardness + 1e-9
+                order = hard_rng.permutation(np.concatenate((
+                    hard_rng.choice(n, n - extra, replace=False),
+                    hard_rng.choice(n, extra, p=weight / weight.sum()))))
+                epoch_x = [train_x[i] for i in order]
+                epoch_y, epoch_len = train_y[order], train_len[order]
+                for c in range(NUM_CLASSES):
+                    in_class = train_y == c
+                    hard_log.write(epoch=epoch, **{"class": c},
+                                   draws=int(np.sum(epoch_y == c)),
+                                   mean_hardness=hardness[in_class].mean())
+                drawn = f", hard examples: {len(np.unique(order)) / n:.0%} of recordings drawn"
             if window is not None:
-                epoch_x = random_windows(train_x, train_len, window, augment_rng,
+                epoch_x = random_windows(epoch_x, epoch_len, window, augment_rng,
                                          args.aug_stretch)
             # until the fade-out starts the random draws are the same as without it
             strength = aug_strength(epoch, args.epochs, args.aug_anneal_epochs)
             if args.aug_blend > 0 and strength > 0:
-                epoch_x = blend_spikes(epoch_x, train_y, augment_rng, args.aug_blend * strength,
+                epoch_x = blend_spikes(epoch_x, epoch_y, augment_rng, args.aug_blend * strength,
                                        example_timesteps)
             if augment and strength > 0:
                 before = sum(len(s.spike_times) for s in epoch_x)
@@ -569,6 +622,7 @@ def main():
                 kept = f", augmented input keeps {kept:.1%} of the spikes"
             if strength < 1:
                 kept += f", augmentation at {strength:.0%}"
+            kept += drawn
             if args.batch_size * calc_max_spikes(epoch_x) > input_buffer:
                 raise ValueError(f"Augmented input needs more than {input_buffer} spikes")
             limit_logger = AdjointLimitLog(limit_log, hidden_layers)
@@ -582,20 +636,28 @@ def main():
             if trace:
                 limit_recorder = BackwardLimitRecorder(hidden_layers)
                 callbacks += [limit_recorder, *lambda_recorders(hidden_layers, args.batch_size)]
+            # hard examples: the drawn order is already random and must stay known, so that
+            # each readout can be matched to its recording
+            hard = dict(shuffle=False, metrics=OutputAccuracy()) if order is not None else {}
             if args.train_all:
                 train_metrics, train_data = compiled.train(
-                    {input_pop: epoch_x}, {output_pop: train_y},
-                    num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks)
+                    {input_pop: epoch_x}, {output_pop: epoch_y},
+                    num_epochs=1, start_epoch=epoch, callbacks=callbacks,
+                    **{"shuffle": True, **hard})
                 val_metrics, val_data = None, None
             else:
                 train_metrics, val_metrics, train_data, val_data = compiled.train_validate(
-                    {input_pop: epoch_x}, {output_pop: train_y},
+                    {input_pop: epoch_x}, {output_pop: epoch_y},
                     validation_x={input_pop: val_x}, validation_y={output_pop: val_y},
-                    num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks,
+                    num_epochs=1, start_epoch=epoch, callbacks=callbacks,
                     validation_callbacks=spike_recorders(hidden_layers, "validation",
-                                                         len(val_x)))
+                                                         len(val_x)),
+                    **{"shuffle": True, **hard})
 
             train = train_metrics[output_pop]
+            if order is not None:
+                # a recording drawn twice keeps its later value
+                hardness[order] = 1.0 - true_class_prob(train.outputs, epoch_y)
 
             # mlGeNN records the loss at the first backward step, which a readout window
             # that ends at the trial end skips, so it stays 0 there: leave it empty
