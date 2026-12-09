@@ -1925,3 +1925,25 @@ same uniform numbers as in the base, only scaled, so each run is paired with its
 (`hidden_512_seed1` 133.4/143, `hidden_512_seed2` 132.2/143). The input buffer already allows 4x
 the spikes of a recording, more than a zoom of 1.4 can add (1.96x), and `train.py` stops if
 an epoch would need more. Fold 2 follows for whichever strength is ahead by at least +2.
+
+Result (fold 1, last-20-epoch means; validation in recordings of 143):
+
+| Run | Train (augmented) | Validation | Against `hidden_512` |
+|---|---|---|---|
+| `hidden_512_seed1` | 83.3% | 133.4 (93.3%) | |
+| `hidden_512_seed2` | 83.8% | 132.2 (92.4%) | |
+| `aug_strong_seed1` | 74.1% | 133.0 (93.0%) | -0.4 |
+| `aug_strong_seed2` | 73.6% | 131.4 (91.9%) | -0.8 |
+| `aug_stronger_seed1` | 63.2% | 116.8 (81.7%) | -16.6 |
+| `aug_stronger_seed2` | 63.9% | 120.5 (84.3%) | -11.7 |
+
+Validation in 20-epoch means, epochs 40-59 / 60-79 / 80-99: base 127.2 / 131.9 / 133.4 and
+129.3 / 131.8 / 132.2; `aug_strong` 124.8 / 129.7 / 133.0 and 124.5 / 129.8 / 131.4.
+
+* Rejected: 1.5x is level (-0.6 on average), 2x is far worse. The augmented input keeps about
+  93% of the spikes at 2x against 98% at 1x, so most of the loss is not gestures falling off
+  the frame but transformations too far from anything in the validation subjects.
+* The current strength (shift +-4 px, zoom 0.8-1.2, rotation +-10 deg) stays.
+* 1.5x starts slower and is still catching up at epoch 99 (+3.3 and +1.6 from epochs 60-79 to
+  80-99, against +1.5 and +0.4 for the base). It might pay off with 200 epochs, but that is a
+  guess; it would need its own 200-epoch comparison.
