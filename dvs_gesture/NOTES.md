@@ -1947,3 +1947,25 @@ Validation in 20-epoch means, epochs 40-59 / 60-79 / 80-99: base 127.2 / 131.9 /
 * 1.5x starts slower and is still catching up at epoch 99 (+3.3 and +1.6 from epochs 60-79 to
   80-99, against +1.5 and +0.4 for the base). It might pay off with 200 epochs, but that is a
   guess; it would need its own 200-epoch comparison.
+
+## Stage 14: learning-rate schedule (`configs/lr_schedule.json`)
+
+(Stage 13, hard examples, is on branch `feat/hard-examples`; rejected.)
+
+Every run so far warms up over 5 epochs to lr 0.006 and then follows a cosine to almost 0. The
+validation curves of the 512 model still rise slowly at the end, and lr 0.01 (stage H, 16/16/8,
+no augmentation) peaked early and stayed flat. Two alternatives:
+
+* `--lr-schedule plateau`: the same warm-up, then the lr stays constant and is halved
+  (`--plateau-drop 0.5`) whenever the 5-epoch mean of a score has not improved for 10 epochs
+  (`--plateau-patience 10`). The score is validation accuracy (`--plateau-monitor validation`)
+  or the training loss (`train_loss`); only the training loss works for the final models,
+  which have no validation split. The lr column of `metrics.csv` shows the lr actually used,
+  and `train.log` notes every cut.
+* Cosine as before but from lr 0.012: faster learning early, the same slow end.
+
+Runs: `plateau_val`, `plateau_loss` and `cosine_lr_0.012`, seeds 1 and 2, `best.json` with 512
+hidden neurons, 100 epochs, against `hidden_512_seed1` (133.4/143, 93.3%) and
+`hidden_512_seed2` (132.2/143, 92.4%). The validation-driven runs use validation to steer
+training, so their last-20 mean is a little optimistic against the others. Constant and cosine
+runs are unchanged by the new code.

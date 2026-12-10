@@ -23,7 +23,10 @@ from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, HIDDEN
                    TAU_MEM_MS, TAU_SYN_MS, ADAPT_TAU_MS, build_network, compile_for_training,
                    delay_connections, load_arfa_conv)
 
-LR_SCHEDULES = ("constant", "cosine")
+LR_SCHEDULES = ("constant", "cosine", "plateau")
+PLATEAU_MONITORS = ("validation", "train_loss")
+# both scores are noisy from epoch to epoch, so the plateau rule compares 5-epoch means
+PLATEAU_WINDOW = 5
 ACTIVITY_FIELDS = ["epoch", "split", "layer", "mean_per_neuron", "max_per_neuron",
                    "silent_fraction", "sd_across_neurons", "p5_per_neuron", "p50_per_neuron",
                    "p95_per_neuron"]
@@ -68,20 +71,47 @@ def apply_config(parser, config):
     parser.set_defaults(**config)
 
 
-def lr_factor(epoch, schedule, epochs, warmup_epochs):
-    if epoch < warmup_epochs:
-        return (epoch + 1) / warmup_epochs
-    if schedule == "cosine":
-        return 0.5 * (1.0 + np.cos(np.pi * (epoch - warmup_epochs) / (epochs - warmup_epochs)))
-    return 1.0
+class LRSchedule:
+    """Factor on the lr per epoch: warm-up, then constant, cosine, or cut when a score stalls."""
 
+    def __init__(self, schedule, epochs, warmup_epochs, patience=10, drop=0.5):
+        self.schedule, self.epochs, self.warmup_epochs = schedule, epochs, warmup_epochs
+        self.patience, self.drop = patience, drop
+        self.scale, self.previous = 1.0, 1.0
+        self.scores, self.best, self.waited = [], None, 0
 
-def lr_schedule(schedule, epochs, warmup_epochs):
-    # keeps the weight/delay lr ratio
-    def func(epoch, alpha):
-        previous = lr_factor(epoch - 1, schedule, epochs, warmup_epochs) if epoch > 0 else 1.0
-        return alpha * lr_factor(epoch, schedule, epochs, warmup_epochs) / previous
-    return OptimiserParamSchedule("alpha", func)
+    def factor(self, epoch):
+        if epoch < self.warmup_epochs:
+            return (epoch + 1) / self.warmup_epochs
+        if self.schedule == "cosine":
+            return 0.5 * (1.0 + np.cos(np.pi * (epoch - self.warmup_epochs)
+                                       / (self.epochs - self.warmup_epochs)))
+        return self.scale
+
+    def callback(self):
+        # scales every optimiser by the same ratio, so the weight/delay lr ratio stays
+        def func(epoch, alpha):
+            return alpha * self.factor(epoch) / self.previous
+        return OptimiserParamSchedule("alpha", func)
+
+    def end_epoch(self, epoch, score):
+        """score: higher is better. Returns a note when the lr was cut."""
+        self.previous = self.factor(epoch)
+        if self.schedule != "plateau" or epoch < self.warmup_epochs:
+            return ""
+        self.scores.append(score)
+        if len(self.scores) < PLATEAU_WINDOW:
+            return ""
+        mean = float(np.mean(self.scores[-PLATEAU_WINDOW:]))
+        if self.best is None or mean > self.best:
+            self.best, self.waited = mean, 0
+            return ""
+        self.waited += 1
+        if self.waited < self.patience:
+            return ""
+        self.scale *= self.drop
+        self.waited = 0
+        return f", lr cut to {self.scale:g} of the base after {self.patience} epochs without progress"
 
 
 class CSVLog:
@@ -285,6 +315,12 @@ def main():
                         metavar=("CONV1", "CONV2", "CONV3"))
     parser.add_argument("--lr-schedule", choices=LR_SCHEDULES, default="constant")
     parser.add_argument("--warmup-epochs", type=int, default=0)
+    parser.add_argument("--plateau-monitor", choices=PLATEAU_MONITORS, default="validation",
+                        help="plateau: score whose 5-epoch mean has to improve")
+    parser.add_argument("--plateau-patience", type=int, default=10,
+                        help="plateau: epochs without improvement before the lr is cut")
+    parser.add_argument("--plateau-drop", type=float, default=0.5,
+                        help="plateau: factor on the lr at each cut")
     parser.add_argument("--downsample", choices=DOWNSAMPLING, default="pool")
     parser.add_argument("--no-hidden", action="store_true")
     parser.add_argument("--hidden-size", type=int, default=HIDDEN_SIZE)
@@ -344,6 +380,13 @@ def main():
         parser.error("--init-delay-ms must be in (0, --max-delay-ms]")
     if not 0 <= args.warmup_epochs < args.epochs:
         parser.error("--warmup-epochs must be in [0, --epochs)")
+    if args.plateau_patience < 1 or not 0 < args.plateau_drop < 1:
+        parser.error("--plateau-patience must be >= 1 and --plateau-drop in (0, 1)")
+    if args.lr_schedule == "plateau" and args.plateau_monitor == "validation" and args.train_all:
+        parser.error("--plateau-monitor validation needs a validation split (use train_loss)")
+    if (args.lr_schedule == "plateau" and args.plateau_monitor == "train_loss"
+            and args.readout_start_ms is not None):
+        parser.error("--plateau-monitor train_loss needs the readout over the whole trial")
     args.aug_zoom = tuple(args.aug_zoom)
     if (args.aug_shift_px < 0 or args.aug_rotate_deg < 0
             or not 0 < args.aug_zoom[0] <= args.aug_zoom[1]):
@@ -458,6 +501,10 @@ def main():
         print(f"Conv lr: {args.conv_lr_factor} x {args.lr}")
     if args.conv_init == "arfa":
         print(f"Conv start: kernels of Arfa et al. x {args.arfa_scale}")
+    if args.lr_schedule == "plateau":
+        print(f"LR: {args.lr}, x{args.plateau_drop} whenever the 5-epoch mean of "
+              f"{args.plateau_monitor.replace('_', ' ')} has not improved for "
+              f"{args.plateau_patience} epochs")
     if args.readout_start_ms is not None:
         print(f"Readout: {args.readout} from {args.readout_start_ms:g} ms to the trial end")
     augment_rng = np.random.default_rng(args.seed)
@@ -486,7 +533,9 @@ def main():
         conv_lr_factor=args.conv_lr_factor, conv_init=args.conv_init,
         arfa_scale=args.arfa_scale,
         channels=args.channels, lr_schedule=args.lr_schedule,
-        warmup_epochs=args.warmup_epochs, downsample=args.downsample,
+        warmup_epochs=args.warmup_epochs, plateau_monitor=args.plateau_monitor,
+        plateau_patience=args.plateau_patience, plateau_drop=args.plateau_drop,
+        downsample=args.downsample,
         hidden=not args.no_hidden, tau_mem_ms=args.tau_mem_ms, tau_syn_ms=args.tau_syn_ms,
         synapse=args.synapse, subtract_reset=args.subtract_reset, readout=args.readout,
         spiking_weight_sd=args.spiking_weight_sd, recurrent_weight_sd=args.recurrent_weight_sd,
@@ -544,12 +593,15 @@ def main():
         tau_log = CSVLog("tau.csv", ["epoch", "layer", "mean", "sd", "p5", "p50", "p95",
                                      "at_min", "at_max"])
     checkpoint = Checkpoint(Numpy("checkpoints"))
-    schedule = lr_schedule(args.lr_schedule, args.epochs, args.warmup_epochs)
+    lr = LRSchedule(args.lr_schedule, args.epochs, args.warmup_epochs, args.plateau_patience,
+                    args.plateau_drop)
+    schedule = lr.callback()
 
     with compiled:
         compiled.save(("initial",), Numpy("checkpoints"))
         for epoch in range(args.epochs):
             start = perf_counter()
+            epoch_lr = args.lr * lr.factor(epoch)
             epoch_x, kept = train_x, ""
             if window is not None:
                 epoch_x = random_windows(train_x, train_len, window, augment_rng,
@@ -613,8 +665,12 @@ def main():
                               train_loss="" if np.isnan(train_loss) else train_loss,
                               val_correct=val_correct,
                               val_total=val_total, seconds=round(perf_counter() - start, 1),
-                              lr=args.lr * lr_factor(epoch, args.lr_schedule, args.epochs,
-                                                     args.warmup_epochs))
+                              lr=epoch_lr)
+            score = None
+            if args.lr_schedule == "plateau":
+                score = (val_correct / val_total if args.plateau_monitor == "validation"
+                         else -train_loss)
+            cut = lr.end_epoch(epoch, score)
             log_spike_counts(spikes_log, epoch, "train", train_data, hidden_layers)
             if trace:
                 log_lambda_trace(lambda_log, epoch, train_data, limit_recorder.limits,
@@ -623,7 +679,7 @@ def main():
                 log_spike_counts(spikes_log, epoch, "validation", val_data, hidden_layers)
             validation = f", validation {val_correct}/{val_total}" if val_total else ""
             print(f"Epoch {epoch}: train {train.correct}/{train.total}{validation}, "
-                  f"train loss {train_loss:.4f}{kept}")
+                  f"train loss {train_loss:.4f}{kept}{cut}")
             if limit_logger.blocked:
                 raise RuntimeError(f"LambdavLimit of {', '.join(limit_logger.blocked)} is 0 after "
                                    f"epoch {epoch}: no loss gradient passes through it any more")

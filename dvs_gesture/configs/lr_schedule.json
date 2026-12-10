@@ -1,0 +1,12 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "runs": {
+    "plateau_val_seed1": {"lr_schedule": "plateau", "plateau_monitor": "validation", "seed": 1},
+    "plateau_loss_seed1": {"lr_schedule": "plateau", "plateau_monitor": "train_loss", "seed": 1},
+    "cosine_lr_0.012_seed1": {"lr": 0.012, "seed": 1},
+    "plateau_val_seed2": {"lr_schedule": "plateau", "plateau_monitor": "validation", "seed": 2},
+    "plateau_loss_seed2": {"lr_schedule": "plateau", "plateau_monitor": "train_loss", "seed": 2},
+    "cosine_lr_0.012_seed2": {"lr": 0.012, "seed": 2}
+  }
+}
