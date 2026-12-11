@@ -12,8 +12,9 @@ import numpy as np
 from ml_genn.utils.data import calc_max_spikes
 from tonic.datasets import DVSGesture
 
-from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, VALIDATION_SUBJECTS,
-                  encode_recordings, input_channels, load_dataset, split_train_validation)
+from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, MIRRORED_LABEL,
+                  VALIDATION_SUBJECTS, encode_recordings, input_channels, load_dataset,
+                  mirror_spikes, split_train_validation)
 from model import (BATCH_SIZE, CHANNELS, HIDDEN_SIZE, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS,
                    build_network, compile_for_inference)
 from plots import train_dir
@@ -64,10 +65,15 @@ def main():
     parser.add_argument("--split-runs", action="store_true",
                         help="with --test: also runs trained on the validation split "
                              "(analysis only, never to choose anything)")
+    parser.add_argument("--mirror", action="store_true",
+                        help="validation only: swap left and right of the input, and the labels "
+                             "of the left and right classes with it (for mirror_test.py)")
     parser.add_argument("--data", type=Path, default=DATA_DIR)
     args = parser.parse_args()
     if args.split_runs and not args.test:
         parser.error("--split-runs needs --test")
+    if args.mirror and args.test:
+        parser.error("--mirror is only for validation")
 
     run_dirs = [train_dir(d) for d in args.run_dirs]
     configs = [load_run_config(d, args.test, args.split_runs) for d in run_dirs]
@@ -96,6 +102,9 @@ def main():
                                 crop_ms=config.get("crop_ms"),
                                 evd_params=config.get("evd_params", EVDOWNSAMPLING_PARAMS),
                                 count_levels=config.get("count_levels", COUNT_LEVELS))
+    if args.mirror:
+        x, y = [mirror_spikes(s) for s in x], MIRRORED_LABEL[y]
+        print("Input mirrored, left and right labels swapped")
     subjects = np.array([dataset.users[i] for i in indices])
 
     # build once, a second build renames the layers

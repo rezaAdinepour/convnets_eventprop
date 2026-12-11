@@ -156,4 +156,5 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `margins.py` | Diagnostic: how sure the network is, from the readouts saved by `ensemble.py` |
 | `rasters.py` | Diagnostic: spikes of every layer and output traces of the recordings picked by `margins.py` |
 | `guitar_hands.py` | Diagnostic: which side the other hand is on in the air guitar recordings, per subject |
+| `mirror_test.py` | Diagnostic: a trained network on mirrored input (`ensemble.py --mirror`) |
 | `third_party/` | EvDownsampling (MIT) and the Arfa et al. checkpoint (Apache 2.0), also used by `arfa_conv.json` |

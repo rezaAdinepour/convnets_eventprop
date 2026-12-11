@@ -2179,3 +2179,12 @@ Result (`Experiments/guitar_hands/`, checked against the pictures):
 * Mirroring as augmentation would also have to swap the labels: right and left hand wave, and
   right arm cw with left arm ccw, right arm ccw with left arm cw (if cw means the same direction
   in the image for both arms; the same test would show it).
+
+## Diagnostics 5: the trained network on mirrored input (`mirror_test.py`)
+
+`ensemble.py --mirror` swaps left and right of the validation input and the labels of the left
+and right classes (`data.MIRRORED_LABEL`). No training. If the mirroring is why the guitars of
+subject 2 fail, they should be recognised after it, and the normal guitars should fail. The
+arm rotations and hand waves show whether the label pairs are right. It also averages the
+predictions for the normal and the mirrored input. Runs: `cosine_lr_0.012`, folds 1 and 2,
+seeds 1 and 2.

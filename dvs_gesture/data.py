@@ -301,6 +301,26 @@ def augment_spikes(spikes, rng, shift_px=0.0, zoom=(1.0, 1.0), rotate_deg=0.0):
     return augmented
 
 
+# class of each gesture seen in a mirror: the hand waves swap, and an arm rotation becomes the
+# opposite rotation of the other arm
+MIRRORED_LABEL = np.array([0, 2, 1, 6, 5, 4, 3, 7, 8, 9, 10])
+
+
+def mirror_spikes(spikes):
+    """One recording with left and right of the image swapped."""
+    width, height, _ = INPUT_SHAPE
+    channels = len(spikes.end_spikes) // (width * height)
+    ids = np.arange(len(spikes.end_spikes)).reshape(height, width, channels)
+    source = ids[:, ::-1].ravel()
+    counts = np.diff(spikes.end_spikes, prepend=0)
+    starts = spikes.end_spikes - counts
+    new_counts = counts[source]
+    new_end = np.cumsum(new_counts)
+    index = (np.arange(new_end[-1]) - np.repeat(new_end - new_counts, new_counts)
+             + np.repeat(starts[source], new_counts))
+    return PreprocessedSpikes(new_end, spikes.spike_times[index])
+
+
 def blend_spikes(spikes, labels, rng, fraction, trial_ms):
     # blend augmentation of Nowotny et al. (arXiv 2212.01232): a random fraction of the
     # recordings is replaced by a mix with another recording of the same class, moved onto its
