@@ -2160,3 +2160,22 @@ surely right ones on the right. `guitar_hands.py` measures this for all guitar r
 23 training subjects: the busiest spot is taken as the strumming hand, and the spikes at least
 7 pixels left and right of it tell where the other arm is and how visible it is. With
 `--readouts` it compares this with the predictions on the validation subjects.
+
+Result (`Experiments/guitar_hands/`, checked against the pictures):
+
+* **Two of the 23 subjects play it mirrored: 2 and 17**, 10 of the 98 recordings. The script
+  counts 11 on the left, but it is wrong where the other hand moves more than the strumming hand:
+  one recording each of subjects 4, 10 and 19 is not mirrored, and two of subject 17 that it calls
+  right are. All 98 pictures were looked at.
+* **On validation the mirrored guitars fail**: subject 2 has 1 of 10 predictions right (5
+  recordings, 2 seeds), the other five subjects 90.9%. When subject 2 is in validation, subject 17
+  is the only mirrored player in training.
+* This explains the weak guitar of fold 2: 60.7% with subject 2, 88.9% without (fold 1: 92.3%).
+* How visible the other arm is does not matter: without subject 2, 90.9% of the predictions are
+  right both below and above the median share. The hint from the rasters (faint arm, so wrong)
+  does not hold.
+* It is one subject, so something else about subject 2 could be the reason. A direct test needs no
+  training: mirror the input and see whether the trained network then calls it guitar.
+* Mirroring as augmentation would also have to swap the labels: right and left hand wave, and
+  right arm cw with left arm ccw, right arm ccw with left arm cw (if cw means the same direction
+  in the image for both arms; the same test would show it).
