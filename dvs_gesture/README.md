@@ -155,4 +155,5 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `input_stats.py` | Diagnostic: the encoded input of a few classes (spike rate, ON/OFF, where, rhythm) |
 | `margins.py` | Diagnostic: how sure the network is, from the readouts saved by `ensemble.py` |
 | `rasters.py` | Diagnostic: spikes of every layer and output traces of the recordings picked by `margins.py` |
+| `guitar_hands.py` | Diagnostic: which side the other hand is on in the air guitar recordings, per subject |
 | `third_party/` | EvDownsampling (MIT) and the Arfa et al. checkpoint (Apache 2.0), also used by `arfa_conv.json` |

@@ -2152,3 +2152,11 @@ Result (seed 1, 16 recordings, same predictions as `margins.py`; hints, not proo
   the neurons makes most of the spikes.
 * In conv3 (7x7) the two hands of the drums are still apart in one surely right example and
   hardly in the others, so the maps do not show that conv3 loses them.
+
+## Diagnostics 4: is the guitar mirrored? (`guitar_hands.py`)
+
+One guitar that is surely called arm roll has its other hand on the left of the image, the
+surely right ones on the right. `guitar_hands.py` measures this for all guitar recordings of the
+23 training subjects: the busiest spot is taken as the strumming hand, and the spikes at least
+7 pixels left and right of it tell where the other arm is and how visible it is. With
+`--readouts` it compares this with the predictions on the validation subjects.

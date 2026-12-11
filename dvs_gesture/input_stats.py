@@ -77,6 +77,24 @@ def spectrum(table):
     return power / max(power.sum(), 1e-12)
 
 
+def load_training(data, cache):
+    """Spike tables, labels, subjects and dataset indices of all 23 training subjects."""
+    dataset = load_dataset(data.resolve(), train=True)
+    x, labels, order = [], [], []
+    # the training run's two caches (fold 1)
+    for indices, description in zip(split_train_validation(dataset, VALIDATION_SUBJECTS),
+                                    ("Encoding training", "Encoding validation")):
+        s, y, _ = encode_recordings(dataset, indices, "evdownsampling", description,
+                                    cache_dir=cache.resolve(), crop_ms=CROP_MS,
+                                    evd_params=EVDOWNSAMPLING_PARAMS)
+        x += s
+        labels.append(y)
+        order += indices
+    users = np.array([dataset.users[i] for i in order])
+    print(f"{len(x)} recordings of {len(set(users))} subjects")
+    return [spike_table(s) for s in x], np.concatenate(labels), users, np.array(order)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -95,20 +113,7 @@ def main():
     names = DVSGesture.classes
     args.out.mkdir(parents=True, exist_ok=True)
 
-    # the training run's two caches (fold 1), together all 23 training subjects
-    dataset = load_dataset(args.data.resolve(), train=True)
-    x, labels, users = [], [], []
-    for indices, description in zip(split_train_validation(dataset, VALIDATION_SUBJECTS),
-                                     ("Encoding training", "Encoding validation")):
-        s, y, _ = encode_recordings(dataset, indices, "evdownsampling", description,
-                                    cache_dir=args.cache.resolve(), crop_ms=CROP_MS,
-                                    evd_params=EVDOWNSAMPLING_PARAMS)
-        x += s
-        labels.append(y)
-        users += [dataset.users[i] for i in indices]
-    labels, users = np.concatenate(labels), np.array(users)
-    tables = [spike_table(s) for s in x]
-    print(f"{len(x)} recordings of {len(set(users))} subjects")
+    tables, labels, users, _ = load_training(args.data, args.cache)
 
     rate = np.array([rates(tb, RATE_BIN_MS, args.centre_margin) for tb in tables])
     power = np.array([spectrum(tb) for tb in tables])
