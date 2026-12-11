@@ -2188,3 +2188,31 @@ subject 2 fail, they should be recognised after it, and the normal guitars shoul
 arm rotations and hand waves show whether the label pairs are right. It also averages the
 predictions for the normal and the mirrored input. Runs: `cosine_lr_0.012`, folds 1 and 2,
 seeds 1 and 2.
+
+Result (592 predictions, 296 recordings, `Experiments/mirror_test/summary.txt`):
+
+| Air guitar | Normal | Mirrored |
+|---|---|---|
+| Subject 2 (plays mirrored) | 10.0% | 70.0% |
+| Subject 1 | 90.0% | 30.0% |
+| Subject 3 | 87.5% | 25.0% |
+| Subject 21 | 75.0% | 87.5% |
+| Subject 22 | 100.0% | 60.0% |
+| Subject 23 | 100.0% | 100.0% |
+
+* **The mirroring is the main reason why the guitars of subject 2 fail.** The same network gets
+  7 of 10 right once they are mirrored back. The other way round, subjects 1, 3 and 22 get worse
+  when mirrored. Subjects 21 and 23 do not, so the side is not the only cue. One recording of
+  subject 2 stays arm roll in both seeds.
+* **The label pairs are right.** Every wave and arm rotation is mostly called its mirrored class
+  (65-100%).
+* The network is not symmetric: the right arm rotations are 100% when mirrored, the left ones
+  only 65% and 74%. Overall 82.6% on mirrored input against 91.0%.
+* Averaging the normal and the mirrored prediction: 91.9% against 91.0%, +1, +3, +3 and -2
+  recordings in the four runs, mean +1.25. Below the +2 rule, and it doubles the inference; not
+  adopted.
+* Mirrored input does not help clapping (59.6% normal, 51.9% mirrored).
+
+Next: mirroring as training augmentation, each recording with some probability per epoch, with the
+labels swapped. Expected gain mostly on mirrored guitars; the risk is that the network already
+underfits, and stronger augmentation hurt before (2x: -14 recordings).
