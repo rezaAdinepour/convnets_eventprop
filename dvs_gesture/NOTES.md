@@ -2034,3 +2034,13 @@ longer runs.
 (`hidden`, `freeze`, `clip`, `conv_lr`, `blend`, `readout_window`, `aug_anneal`, `aug_strong`,
 `lr_schedule`'s plateau runs, `cv8`) ran with lr 0.006; rerunning them now gives lr 0.012
 unless `--lr 0.006` is passed.
+
+## Diagnostics 1: what the input looks like (`input_stats.py`)
+
+From the 10 Dec meeting: air drums and air guitar are confused with each other (and clapping
+and arm roll are weak too). Before looking inside the network, check how different their
+input is. `input_stats.py` reads the same encoded recordings as training (EvDownsampling,
+34x34x2, first 4 s, all 23 training subjects; no test data) and plots, per class, the input
+spike rate over the trial (ON/OFF, whole frame and centre), the share of ON spikes, mean
+spike maps per 1 s window, the spectrum of the spike rate (rhythm), and a few single
+recordings; `summary.txt` has one row per class.
