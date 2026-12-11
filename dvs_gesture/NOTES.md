@@ -2100,7 +2100,7 @@ by two seeds, so 592 predictions that are not independent). Accuracy 91.0%.
 | Other gestures | 73.1% | 89.3% | 0.79 | right hand wave (40%) |
 | Air drums | 88.5% | 96.4% | 0.59 | arm roll (50%, of 4 errors) |
 | Arm roll | 96.2% | 96.4% | 0.87 | |
-| The six rotations and waves | 100% | 96-100% | 0.89-0.99 | |
+| The six rotations and waves | 100% | 93-100% | 0.89-0.99 | |
 
 * The network is rarely sure and wrong: median margin 0.93 when correct, 0.23 when wrong; 75% of
   the errors have a margin below 0.4, and only 3 of 53 one above 0.8.
