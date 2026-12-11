@@ -2012,3 +2012,20 @@ epochs. None of the three passes the +2 rule; rejected.
 Fold 2 check of `cosine_lr_0.012` (it was ahead on both seeds, though within noise):
 `cosine_lr_0.012_fold2_seed1/2`, validation on subjects 1-3, against `hidden_512_fold2_seed1/2`
 (135.4/153, 88.5%, both seeds). If it is ahead again, lr 0.012 replaces 0.006.
+
+Fold 2 result (validation, last-20 mean, /153):
+
+| Run | Seed 1 | Seed 2 | Train acc. (last 20) | Train loss (last 20) |
+|---|---|---|---|---|
+| `hidden_512_fold2` (cosine from 0.006) | 135.4 | 135.4 | 83.1%, 82.7% | 0.58, 0.58 |
+| `cosine_lr_0.012_fold2` | 136.3 | 135.9 | 85.0%, 84.7% | 0.51, 0.51 |
+
+Block means (validation): seed 1 104.0/129.2/131.4/135.1/135.4 against
+100.2/128.6/132.2/136.9/136.3; seed 2 103.7/125.3/130.8/135.2/135.4 against
+97.3/125.0/132.1/135.4/135.9. Slower in the first 20 epochs, ahead from epoch 40 on.
+
+The fold 1 picture repeats: lr 0.012 is ahead on all 4 paired runs (+0.8, +0.5, +0.9, +0.5;
+mean +0.68 recordings, about 0.5%) and fits the training set better on all 4 (train accuracy
++2 to +2.5 points). That is consistent but well short of the +2 rule, so it does not justify
+retraining the final models; it is the better starting point for new experiments and for
+longer runs.
