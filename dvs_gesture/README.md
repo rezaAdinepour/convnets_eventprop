@@ -116,7 +116,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | | |
 |---|---|
 | `base.json` | 16/16/8, batch 32: what most experiments compare against |
-| `best.json` | 24/24/16, batch 16: our best so far |
+| `best.json` | 24/24/16, batch 16, lr 0.012: our best so far (lr 0.006 until stage 14) |
 | `final.json`, `final_width.json` | Both trained on all training subjects for 200 epochs, seeds 1-6 |
 | `final_hidden.json` | `final_width.json` with 512 hidden neurons, only if `hidden_512_fold2_seed2` confirms the gain |
 | `seeds.json`, `folds.json` | More seeds; validation on subjects 1-3 instead |

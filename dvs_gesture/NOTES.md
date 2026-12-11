@@ -2029,3 +2029,8 @@ mean +0.68 recordings, about 0.5%) and fits the training set better on all 4 (tr
 +2 to +2.5 points). That is consistent but well short of the +2 rule, so it does not justify
 retraining the final models; it is the better starting point for new experiments and for
 longer runs.
+
+`best.json` now uses lr 0.012. Every config that builds on `best.json` and was run before this
+(`hidden`, `freeze`, `clip`, `conv_lr`, `blend`, `readout_window`, `aug_anneal`, `aug_strong`,
+`lr_schedule`'s plateau runs, `cv8`) ran with lr 0.006; rerunning them now gives lr 0.012
+unless `--lr 0.006` is passed.
