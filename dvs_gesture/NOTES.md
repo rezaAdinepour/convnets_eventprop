@@ -1969,3 +1969,42 @@ hidden neurons, 100 epochs, against `hidden_512_seed1` (133.4/143, 93.3%) and
 `hidden_512_seed2` (132.2/143, 92.4%). The validation-driven runs use validation to steer
 training, so their last-20 mean is a little optimistic against the others. Constant and cosine
 runs are unchanged by the new code.
+
+Result (validation, last-20 mean, /143):
+
+| Run | Seed 1 | Seed 2 | Mean change | Train acc. (last 20) | lr cuts (epoch) |
+|---|---|---|---|---|---|
+| `hidden_512` (cosine from 0.006) | 133.4 | 132.2 | | 83.3%, 83.8% | |
+| `plateau_val` | 131.7 | 132.2 | -0.85 | 82.3%, 84.7% | 23, 48, 89; 54, 78, 88, 98 |
+| `plateau_loss` | 135.2 | 129.3 | -0.55 | 83.6%, 84.1% | 79, 96; 79, 99 |
+| `cosine_lr_0.012` | 134.2 | 132.7 | +0.65 | 85.8%, 86.2% | |
+
+Validation, 20-epoch block means:
+
+| Run | 0-19 | 20-39 | 40-59 | 60-79 | 80-99 |
+|---|---|---|---|---|---|
+| `hidden_512_seed1` | 98.8 | 121.9 | 127.2 | 131.9 | 133.4 |
+| `plateau_val_seed1` | 98.5 | 122.8 | 125.5 | 129.4 | 131.7 |
+| `plateau_loss_seed1` | 97.8 | 121.9 | 126.4 | 130.4 | 135.2 |
+| `cosine_lr_0.012_seed1` | 98.5 | 123.7 | 129.2 | 133.5 | 134.2 |
+| `hidden_512_seed2` | 99.0 | 124.1 | 129.3 | 131.8 | 132.2 |
+| `plateau_val_seed2` | 98.8 | 123.2 | 128.6 | 132.6 | 132.2 |
+| `plateau_loss_seed2` | 99.6 | 123.2 | 127.2 | 128.4 | 129.3 |
+| `cosine_lr_0.012_seed2` | 100.9 | 124.2 | 130.4 | 132.7 | 132.7 |
+
+The cut path works: the lr column drops 0.006 -> 0.003 -> 0.0015 -> 0.00075 at the logged
+epochs. None of the three passes the +2 rule; rejected.
+
+* `plateau_val`: validation is noisy enough that the 5-epoch mean stalls early (first cut at
+  epoch 23 for seed 1), so the lr falls while the network is still learning. Lower than cosine
+  in every block from epoch 40 on, despite using validation to steer.
+* `plateau_loss`: the training loss keeps falling slowly, so the lr stays at 0.006 until epoch
+  79. Up to then it trails cosine (the constant lr is worse in the middle); after the first cut
+  seed 1 jumps to 135.2, seed 2 stays at 129.3. So most of the gain of a schedule is the lr
+  coming down at the end, and cosine already does that.
+* `cosine_lr_0.012`: the only arm ahead on both seeds (+0.8, +0.5), ahead in most blocks, and
+  the only one that fits the training set better (train accuracy +2.5 points, training loss
+  0.47 against 0.56). The weak classes are underfit, so this is the direction to keep in mind
+  for longer runs (400 epochs on cv8), but on 100 epochs it is within seed noise.
+
+`best.json` keeps cosine from 0.006.
