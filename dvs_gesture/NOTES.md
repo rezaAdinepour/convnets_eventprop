@@ -2071,3 +2071,13 @@ Result (1077 recordings, 23 subjects; `Experiments/input_stats/`), class means:
 Limits: these are class means, and the spread over recordings is as large as most of the
 differences between classes, so this does not show that single recordings are separable. The
 centre square is the centre of the image, and the gestures sit in its lower half.
+
+## Diagnostics 2: decision margins (`margins.py`)
+
+How sure is the network when it is right and when it is wrong? `ensemble.py` saves the readouts
+of each run on its validation subjects; `margins.py` turns them into softmax probabilities and
+plots the margin (first minus second probability) for correct and wrong predictions, and the
+signed margin (true class minus the best other class) of every recording per class. It also
+lists recordings for the spike rasters (`examples.csv`): right or wrong with a margin of at
+least 0.5, and borderline below 0.2. Runs: `cosine_lr_0.012` seeds 1 and 2 on folds 1 and 2, last
+epoch. It refuses test readouts unless `--test` is given.
