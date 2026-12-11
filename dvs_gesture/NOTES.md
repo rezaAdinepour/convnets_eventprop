@@ -2008,3 +2008,7 @@ epochs. None of the three passes the +2 rule; rejected.
   for longer runs (400 epochs on cv8), but on 100 epochs it is within seed noise.
 
 `best.json` keeps cosine from 0.006.
+
+Fold 2 check of `cosine_lr_0.012` (it was ahead on both seeds, though within noise):
+`cosine_lr_0.012_fold2_seed1/2`, validation on subjects 1-3, against `hidden_512_fold2_seed1/2`
+(135.4/153, 88.5%, both seeds). If it is ahead again, lr 0.012 replaces 0.006.
