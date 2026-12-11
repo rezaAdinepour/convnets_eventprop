@@ -1,0 +1,15 @@
+{
+  "base": "best.json",
+  "train_all": true,
+  "epochs": 400,
+  "lr": 0.012,
+  "hidden_size": 512,
+  "runs": {
+    "final_400_seed1": {"seed": 1},
+    "final_400_seed2": {"seed": 2},
+    "final_400_seed3": {"seed": 3},
+    "final_400_seed4": {"seed": 4},
+    "final_400_seed5": {"seed": 5},
+    "final_400_seed6": {"seed": 6}
+  }
+}

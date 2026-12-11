@@ -2034,7 +2034,9 @@ longer runs.
 (`hidden`, `freeze`, `clip`, `conv_lr`, `blend`, `readout_window`, `aug_anneal`, `aug_strong`,
 `lr_schedule`'s plateau runs) ran with lr 0.006; rerunning them now gives lr 0.012
 unless `--lr 0.006` is passed. `cv8` had not been run yet, so it starts at 0.012. The `final*.json`
-configs build on `base.json` and stay at 0.006.
+configs build on `base.json` and stay at 0.006, except `final_400.json` (512 hidden, 400 epochs,
+all training subjects): it uses 0.012, so the final models match `cv8`. Lr 0.012 has only been
+compared with 0.006 at 100 epochs.
 
 ## Diagnostics 1: what the input looks like (`input_stats.py`)
 

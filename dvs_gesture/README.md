@@ -119,6 +119,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `best.json` | 24/24/16, batch 16, lr 0.012: our best so far (lr 0.006 until stage 14) |
 | `final.json`, `final_width.json` | Both trained on all training subjects for 200 epochs, seeds 1-6 |
 | `final_hidden.json` | `final_width.json` with 512 hidden neurons, only if `hidden_512_fold2_seed2` confirms the gain |
+| `final_400.json` | The 512 network on all training subjects for 400 epochs from lr 0.012 (same lr as `cv8.json`), seeds 1-6 |
 | `seeds.json`, `folds.json` | More seeds; validation on subjects 1-3 instead |
 | `regulariser.json`, `reg_target.json` | Spike regulariser off, weaker, or other targets |
 | `tau.json` | Per-neuron, learned tau_mem in the hidden layer |
