@@ -2030,13 +2030,11 @@ mean +0.68 recordings, about 0.5%) and fits the training set better on all 4 (tr
 retraining the final models; it is the better starting point for new experiments and for
 longer runs.
 
-`best.json` now uses lr 0.012. Every config that builds on `best.json` and was run before this
-(`hidden`, `freeze`, `clip`, `conv_lr`, `blend`, `readout_window`, `aug_anneal`, `aug_strong`,
-`lr_schedule`'s plateau runs) ran with lr 0.006; rerunning them now gives lr 0.012
-unless `--lr 0.006` is passed. `cv8` had not been run yet, so it starts at 0.012. The `final*.json`
-configs build on `base.json` and stay at 0.006, except `final_400.json` (512 hidden, 400 epochs,
-all training subjects): it uses 0.012, so the final models match `cv8`. Lr 0.012 has only been
-compared with 0.006 at 100 epochs.
+From here on every config uses lr 0.012: it is set once, in `base.json`, and all others inherit
+it. Earlier runs of these configs, and the test results in the README, used lr 0.006 unless a
+run names another lr; to repeat one of them, pass `--lr 0.006`. Lr 0.012 has only been compared
+with 0.006 for 24/24/16 with 512 hidden neurons at 100 epochs, not for the other networks and
+not for 200 or 400 epochs.
 
 ## Diagnostics 1: what the input looks like (`input_stats.py`)
 

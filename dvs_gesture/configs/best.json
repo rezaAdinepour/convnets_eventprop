@@ -2,6 +2,5 @@
   "base": "base.json",
   "channels": [24, 24, 16],
   "batch_size": 16,
-  "max_spikes": 8000,
-  "lr": 0.012
+  "max_spikes": 8000
 }
