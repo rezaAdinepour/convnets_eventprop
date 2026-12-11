@@ -2115,3 +2115,12 @@ by two seeds, so 592 predictions that are not independent). Accuracy 91.0%.
 * Clapping and guitar depend strongly on the subjects (fold 1 against fold 2).
 * Averaging the two seeds gives 96.5% on fold 1 (94.4%, 93.0% alone) and 90.2% on fold 2 (88.9%,
   88.2%): on fold 2 the seeds share most of their errors.
+
+## Diagnostics 3: spike rasters (`rasters.py`)
+
+For the 16 recordings in `examples.csv` (drums, guitar, clapping, arm roll; right, wrong,
+borderline; seed 1 of folds 1 and 2): rasters of the input and of every spiking layer with the
+spikes per channel or neuron next to them, the output voltages, and the class probabilities if
+the readout stopped at each time step, which shows when the decision is made. `density_maps.png`
+has the spikes per pixel of input, conv1, conv2 and conv3 before pooling. The script checks that
+it gets the same predictions as `margins.py`.
