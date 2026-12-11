@@ -2081,3 +2081,37 @@ signed margin (true class minus the best other class) of every recording per cla
 lists recordings for the spike rasters (`examples.csv`): right or wrong with a margin of at
 least 0.5, and borderline below 0.2. Runs: `cosine_lr_0.012` seeds 1 and 2 on folds 1 and 2, last
 epoch. It refuses test readouts unless `--test` is given.
+
+Result (`Experiments/margins/`; 296 validation recordings of subjects 1-3 and 21-23, each scored
+by two seeds, so 592 predictions that are not independent). Accuracy 91.0%.
+
+| Margin | Share of predictions | Accuracy | Share of all errors |
+|---|---|---|---|
+| 0.0-0.2 | 7.8% | 45.7% | 47% |
+| 0.2-0.4 | 6.8% | 62.5% | 28% |
+| 0.4-0.6 | 8.6% | 90.2% | 9% |
+| 0.6-0.8 | 15.4% | 94.5% | 9% |
+| 0.8-1.0 | 61.5% | 99.2% | 6% |
+
+| Class | Accuracy fold 1 | Accuracy fold 2 | Median margin when correct | Errors mostly go to |
+|---|---|---|---|---|
+| Hand clapping | 80.8% | 38.5% | 0.63 | air drums (43%) |
+| Air guitar | 92.3% | 60.7% | 0.82 | air drums (54%) |
+| Other gestures | 73.1% | 89.3% | 0.79 | right hand wave (40%) |
+| Air drums | 88.5% | 96.4% | 0.59 | arm roll (50%, of 4 errors) |
+| Arm roll | 96.2% | 96.4% | 0.87 | |
+| The six rotations and waves | 100% | 96-100% | 0.89-0.99 | |
+
+* The network is rarely sure and wrong: median margin 0.93 when correct, 0.23 when wrong; 75% of
+  the errors have a margin below 0.4, and only 3 of 53 one above 0.8.
+* Clapping and guitar make 64% of all errors, and the two fail differently. Most guitar errors
+  are near misses (signed margin around -0.2, read off the figure). Clapping errors are not:
+  around -0.5, so their small first-minus-second margin means that the network hesitates
+  between other classes, with clapping further down. This fits its 60-64% on the training set.
+* Air drums collects the errors of clapping and guitar. It is itself mostly right but unsure
+  (0.59 when correct, the lowest of all classes).
+* So guitar is confused with drums here, in one direction (guitar called drums). In the earlier
+  test results it went mostly to "other"; the direction drums -> arm roll is the same in both.
+* Clapping and guitar depend strongly on the subjects (fold 1 against fold 2).
+* Averaging the two seeds gives 96.5% on fold 1 (94.4%, 93.0% alone) and 90.2% on fold 2 (88.9%,
+  88.2%): on fold 2 the seeds share most of their errors.
