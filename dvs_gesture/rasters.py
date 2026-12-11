@@ -5,11 +5,14 @@
 examples.csv comes from margins.py. Its folder column names the WORK_DIR of ensemble.py the
 recording was scored in; say for each of them which run that was. Validation recordings only.
 
-Files in --out:
-  NN_<kind>_<class>_sSS.png  one recording: input and every spiking layer (rows grouped by
-                             channel), output voltages, and the class probabilities if the
-                             readout stopped at that time; histograms on the right
-  density_maps.png           spikes per pixel of input, conv1, conv2, conv3 (before pooling)
+Files in --out, one folder NN_<kind>_<class>_sSS per recording with:
+  rasters.png       input and every spiking layer (rows grouped by channel)
+  spike_rate.png    mean rate of each layer over time
+  spike_counts.png  spikes per channel (hidden: per neuron, sorted)
+  output.png        output voltages, the class probabilities if the readout stopped at that
+                    time, and the final probabilities
+and for all of them:
+  density_maps_<class>.png   spikes per pixel of input, conv1, conv2, conv3 (before pooling)
   summary.txt                spikes per layer, probability of the true class over time, and
                              when the final answer takes the lead for good
 """
@@ -33,6 +36,8 @@ from model import BATCH_SIZE, build_network, compile_for_inference
 from plots import train_dir
 
 SPIKING = ("conv1", "conv2", "conv3", "hidden")
+SPIKE_COLOUR = "darkorange"
+RATE_BIN_MS = 20
 # run_config keys that are also arguments of build_network
 NETWORK_KEYS = ("downsample", "hidden", "tau_mem_ms", "tau_syn_ms", "channels", "synapse",
                 "subtract_reset", "readout", "readout_start_ms", "recurrent_weight_sd",
@@ -42,6 +47,10 @@ NETWORK_KEYS = ("downsample", "hidden", "tau_mem_ms", "tau_syn_ms", "channels", 
 def input_spikes(spikes):
     counts = np.diff(spikes.end_spikes, prepend=0)
     return spikes.spike_times, np.repeat(np.arange(len(counts)), counts)
+
+
+def slug(name):
+    return name.lower().replace(" ", "_")
 
 
 def by_channel(ids, shape):
@@ -66,61 +75,129 @@ def running_probabilities(voltage, trial_ms):
     return readout, softmax(readout)
 
 
-def plot_recording(path, title, layers, voltage, probabilities, true, predicted, second, names):
-    rows = list(layers)
-    heights = [1.2, 2, 2, 1.5, 2, 1.6, 1.6]
-    fig, axes = plt.subplots(len(rows) + 2, 2, figsize=(13, 17),
-                             gridspec_kw=dict(width_ratios=(6, 1), height_ratios=heights))
-    end = len(voltage) * BIN_MS / 1000.0
-    for (ax, side), name in zip(axes, rows):
-        times, ids, shape = layers[name]
-        neurons = int(np.prod(shape))
-        ax.plot(times / 1000.0, by_channel(ids, shape), ",", color="black", alpha=0.4)
-        ax.set_ylim(neurons, 0)
-        ax.set_xlim(0, end)
-        ax.set_ylabel(name)
-        ax.set_title(f"{len(ids)} spikes, {len(ids) / neurons:.1f} per neuron", fontsize=8,
-                     loc="left")
-        if len(shape) == 3:
-            channels = shape[2]
-            side.barh(np.arange(channels), np.bincount(ids % channels, minlength=channels),
-                      color="tab:grey")
-            side.set_ylim(channels - 0.5, -0.5)
-            side.set_ylabel("channel", fontsize=8)
-        else:
-            side.barh(np.arange(neurons), np.bincount(ids, minlength=neurons), height=1.0,
-                      color="tab:grey")
-            side.set_ylim(neurons, 0)
-            side.set_ylabel("neuron", fontsize=8)
-        side.set_xlabel("spikes", fontsize=8)
-        side.tick_params(labelsize=7)
-
-    # the classes that matter in colour, the rest grey
-    colours = {second: "tab:orange", predicted: "tab:red", true: "tab:blue"}
-    order = [c for c in range(NUM_CLASSES) if c not in colours] + list(colours)
-    t = np.arange(len(voltage)) * BIN_MS / 1000.0
-    for (ax, side), values, label in ((axes[-2], voltage, "output V"),
-                                      (axes[-1], probabilities, "probability so far")):
-        for c in order:
-            ax.plot(t, values[:, c], color=colours.get(c, "lightgrey"), lw=0.9,
-                    label=names[c] if c in colours else None)
-        ax.set_xlim(0, end)
-        ax.set_ylabel(label)
-    axes[-1, 0].set_ylim(0, 1)
-    axes[-1, 0].set_xlabel("time (s)")
-    axes[-2, 0].legend(loc="upper left", fontsize=8)
-    side = axes[-2, 1]
-    side.barh(np.arange(NUM_CLASSES), probabilities[-1],
-              color=[colours.get(c, "lightgrey") for c in range(NUM_CLASSES)])
-    side.set_yticks(range(NUM_CLASSES), names, fontsize=6)
-    side.invert_yaxis()
-    side.set_xlim(0, 1)
-    side.set_xlabel("final probability", fontsize=8)
-    axes[-1, 1].axis("off")
-    fig.suptitle(title)
+def save(fig, path, title):
+    fig.suptitle(title, fontsize=18)
     fig.tight_layout(rect=(0, 0, 1, 0.98))
     fig.savefig(path, dpi=130)
     plt.close(fig)
+
+
+def layer_axes(layers, height, sharex=True):
+    return plt.subplots(len(layers), 1, figsize=(22, height * len(layers)), sharex=sharex)
+
+
+def plot_rasters(path, title, layers, end):
+    height = 6.0
+    fig, axes = layer_axes(layers, height)
+    for ax, (name, (times, ids, shape)) in zip(axes, layers.items()):
+        neurons = int(np.prod(shape))
+        # as tall as one row, but at least one pixel
+        size = max(0.85 * height * 72 / neurons, 0.55)
+        ax.plot(times / 1000.0, by_channel(ids, shape), ls="", marker="|", markersize=size,
+                markeredgewidth=0.55, color=SPIKE_COLOUR)
+        ax.set_ylim(neurons, 0)
+        ax.set_xlim(0, end)
+        if len(shape) == 3:
+            block = shape[0] * shape[1]
+            step = max(shape[2] // 12, 1)
+            ax.set_yticks((np.arange(0, shape[2], step) + 0.5) * block,
+                          range(0, shape[2], step))
+            ax.set_ylabel("channel", fontsize=14)
+        else:
+            ax.set_ylabel("neuron", fontsize=14)
+        ax.set_title(f"{name}: {len(ids)} spikes, {len(ids) / neurons:.1f} per neuron",
+                     fontsize=15, loc="left")
+        ax.tick_params(labelsize=12, labelbottom=True)
+    axes[-1].set_xlabel("time (s)", fontsize=14)
+    save(fig, path, title)
+
+
+def plot_rates(path, title, layers, end):
+    fig, axes = layer_axes(layers, 3.6)
+    edges = np.arange(0.0, end + RATE_BIN_MS / 2000.0, RATE_BIN_MS / 1000.0)
+    for ax, (name, (times, ids, shape)) in zip(axes, layers.items()):
+        counts, _ = np.histogram(times / 1000.0, edges)
+        rate = counts / np.prod(shape) / (RATE_BIN_MS / 1000.0)
+        ax.plot((edges[:-1] + edges[1:]) / 2, rate, color=SPIKE_COLOUR, lw=1.8)
+        ax.set_xlim(0, end)
+        ax.set_ylim(bottom=0)
+        ax.grid(alpha=0.3)
+        ax.set_ylabel("Hz per neuron", fontsize=14)
+        ax.set_title(f"{name}: mean {len(ids) / np.prod(shape) / end:.1f} Hz", fontsize=15,
+                     loc="left")
+        ax.tick_params(labelsize=12, labelbottom=True)
+    axes[-1].set_xlabel("time (s)", fontsize=14)
+    save(fig, path, title)
+
+
+def plot_counts(path, title, layers):
+    """Spikes of every channel; for the dense layer of every neuron, busiest first."""
+    fig, axes = layer_axes(layers, 3.6, sharex=False)
+    for ax, (name, (_, ids, shape)) in zip(axes, layers.items()):
+        if len(shape) == 3:
+            counts, label = np.bincount(ids % shape[2], minlength=shape[2]), "channel"
+            ax.set_xticks(range(shape[2]), ("OFF", "ON") if name == "input" else None)
+        else:
+            counts = np.sort(np.bincount(ids, minlength=shape[0]))[::-1]
+            label = "neuron, sorted by spike count"
+        ax.bar(np.arange(len(counts)), counts, color=SPIKE_COLOUR,
+               width=0.8 if len(shape) == 3 else 1.0)
+        ax.margins(x=0.01)
+        ax.set_xlabel(label, fontsize=13)
+        ax.set_ylabel("spikes", fontsize=14)
+        ax.set_title(name, fontsize=15, loc="left")
+        ax.tick_params(labelsize=12)
+    save(fig, path, title)
+
+
+def plot_output(path, title, voltage, probabilities, true, predicted, second, names):
+    # the classes that matter in colour, the rest grey
+    colours = {second: "tab:green", predicted: "tab:red", true: "tab:blue"}
+    order = [c for c in range(NUM_CLASSES) if c not in colours] + list(colours)
+    role = {second: "second", predicted: "called", true: "true"}
+    if predicted == true:
+        role[true] = "true, called"
+    elif second == true:
+        role[true] = "true, second"
+    t = np.arange(len(voltage)) * BIN_MS / 1000.0
+    fig, axes = plt.subplots(3, 1, figsize=(22, 22), height_ratios=(3, 3, 2))
+    for ax, values, label in ((axes[0], voltage, "output voltage"),
+                              (axes[1], probabilities, "probability if stopped here")):
+        for c in order:
+            ax.plot(t, values[:, c], color=colours.get(c, "lightgrey"),
+                    lw=1.8 if c in colours else 1.0,
+                    label=f"{names[c]} ({role[c]})" if c in colours else None)
+        ax.set_xlim(0, t[-1])
+        ax.grid(alpha=0.3)
+        ax.set_xlabel("time (s)", fontsize=14)
+        ax.set_ylabel(label, fontsize=14)
+        ax.legend(loc="upper left", bbox_to_anchor=(0, 1.1), ncols=3, fontsize=14, frameon=False)
+    axes[1].set_ylim(0, 1)
+    axes[2].bar(range(NUM_CLASSES), probabilities[-1],
+                color=[colours.get(c, "lightgrey") for c in range(NUM_CLASSES)])
+    axes[2].set_xticks(range(NUM_CLASSES), names, rotation=20)
+    axes[2].set_ylim(0, 1)
+    axes[2].set_ylabel("final probability", fontsize=14)
+    for ax in axes:
+        ax.tick_params(labelsize=12)
+    save(fig, path, title)
+
+
+def plot_density(path, title, recordings):
+    """One row per recording: spikes per pixel of the input and the conv layers."""
+    maps = [p for p in recordings[0][1] if len(recordings[0][1][p][2]) == 3]
+    fig, axes = plt.subplots(len(recordings), len(maps), squeeze=False,
+                             figsize=(5.5 * len(maps), 5.2 * len(recordings)))
+    for row, (label, layers) in zip(axes, recordings):
+        for ax, p in zip(row, maps):
+            _, ids, shape = layers[p]
+            image = ax.imshow(pixel_counts(ids, shape), cmap="magma", vmin=0)
+            fig.colorbar(image, ax=ax, fraction=0.046)
+            ax.set_xticks([])
+            ax.set_yticks([])
+            ax.set_title(f"{p} ({shape[0]}x{shape[1]})", fontsize=14)
+        row[0].set_ylabel(label, fontsize=13)
+    save(fig, path, title)
 
 
 def main():
@@ -205,9 +282,7 @@ def main():
             results[n] = (layers, recorded["voltage"][k], readout[output_pop][k])
         print(f"{name}: {len(x)} recordings from {d.name}")
 
-    maps = ["input"] + [p for p in SPIKING if p.startswith("conv")]
-    fig, axes = plt.subplots(len(rows), len(maps), figsize=(2.4 * len(maps), 2.3 * len(rows)),
-                             squeeze=False)
+    density = {}
     lines = [f"{'#':>2} {'kind':<16} {'true':<14} {'called':<16} {'margin':>6}  "
              + " ".join(f"{p:>7}" for p in ("input",) + SPIKING)
              + "  hidden silent  p(true) at 1/2/3/4 s      leads from"]
@@ -229,29 +304,26 @@ def main():
         at = [min(s * 1000 // BIN_MS, len(probabilities)) - 1 for s in (1, 2, 3, 4)]
         title = (f"{r['kind'].replace('_', ' ')}: {r['true']}, subject {r['subject']}, called "
                  f"{names[predicted]} (second {names[second]}, margin {margin:.2f})")
-        file_name = f"{n:02d}_{r['kind']}_{r['true'].lower().replace(' ', '_')}_s{r['subject']}.png"
-        plot_recording(out / file_name, title, layers, voltage, probabilities, true, predicted,
-                       second, names)
-        for col, p in enumerate(maps):
-            _, ids, shape = layers[p]
-            image = pixel_counts(ids, shape)
-            ax = axes[n, col]
-            ax.imshow(image, cmap="magma", vmin=0)
-            ax.set_xticks([])
-            ax.set_yticks([])
-            ax.set_title(f"{p if n == 0 else ''} max {image.max()}", fontsize=8)
-        axes[n, 0].set_ylabel(f"{n:02d} {r['true']}\ncalled {names[predicted]}\n{margin:.2f}",
-                              fontsize=8)
+        folder = out / f"{n:02d}_{r['kind']}_{slug(r['true'])}_s{r['subject']}"
+        folder.mkdir(exist_ok=True)
+        end = timesteps * BIN_MS / 1000.0
+        plot_rasters(folder / "rasters.png", title, layers, end)
+        plot_rates(folder / "spike_rate.png", title, layers, end)
+        plot_counts(folder / "spike_counts.png", title, layers)
+        plot_output(folder / "output.png", title, voltage, probabilities, true, predicted, second,
+                    names)
+        label = f"{n:02d}, subject {r['subject']}\ncalled {names[predicted]}, margin {margin:.2f}"
+        density.setdefault(r["true"], []).append((label, layers))
         hidden = np.bincount(layers["hidden"][1], minlength=layers["hidden"][2][0])
         lines.append(f"{n:2d} {r['kind']:<16} {r['true']:<14} {names[predicted]:<16} {margin:6.2f}  "
                      + " ".join(f"{len(layers[p][1]):7d}" for p in ("input",) + SPIKING)
                      + f"  {100 * (hidden == 0).mean():12.1f}%  "
                      + " ".join(f"{probabilities[i, true]:5.2f}" for i in at)
                      + f"  {lead:10.2f} s")
-    fig.suptitle("Spikes per pixel, summed over channels; each panel has its own scale", y=0.999)
-    fig.tight_layout(rect=(0, 0, 1, 0.995))
-    fig.savefig(out / "density_maps.png", dpi=110)
-    plt.close(fig)
+    for true, recordings in density.items():
+        plot_density(out / f"density_maps_{slug(true)}.png",
+                     f"{true}: spikes per pixel, summed over "
+                     "channels; each panel has its own scale", recordings)
     text = "\n".join(lines)
     (out / "summary.txt").write_text(text + "\n")
     print(text)
