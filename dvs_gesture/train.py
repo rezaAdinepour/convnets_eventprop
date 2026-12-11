@@ -12,7 +12,8 @@ from ml_genn.serialisers import Numpy
 from ml_genn.utils.data import calc_max_spikes
 
 from data import (BETA, COUNT_LEVELS, ENCODINGS, TAU_ACCUMULATOR_MS, TAU_THETA_MS,
-                  VALIDATION_SUBJECTS, augment_spikes, augmentation_growth, blend_spikes,
+                  MIRRORED_LABEL, VALIDATION_SUBJECTS, augment_spikes, augmentation_growth,
+                  blend_spikes, mirror_spikes,
                   count_level_spikes, crop_window, max_window_spikes, peak_window_spikes,
                   random_windows, encode_recordings, input_channels, load_dataset,
                   max_spikes_per_neuron, split_train_validation)
@@ -348,6 +349,9 @@ def main():
                         metavar=("LOW", "HIGH"), help="random time stretch of the windows")
     parser.add_argument("--aug-blend", type=float, default=0.0,
                         help="share of training recordings replaced by a same-class blend")
+    parser.add_argument("--aug-mirror", type=float, default=0.0,
+                        help="probability per epoch that a training recording is mirrored left to "
+                             "right, with the labels of the left and right classes swapped")
     parser.add_argument("--aug-anneal-epochs", type=int, default=0,
                         help="augmentation fades out over the last N epochs (none in the last)")
     parser.add_argument("--freeze", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
@@ -424,6 +428,8 @@ def main():
         parser.error("--tau-layers hidden needs the hidden layer")
     if not 0 <= args.aug_blend <= 1:
         parser.error("--aug-blend must be in [0, 1]")
+    if not 0 <= args.aug_mirror <= 1:
+        parser.error("--aug-mirror must be in [0, 1]")
     if args.reg_target_conv is not None and args.reg_target_conv <= 0:
         parser.error("--reg-target-conv must be > 0")
     if args.adapt_beta < 0 or args.adapt_tau_ms <= 0:
@@ -434,7 +440,7 @@ def main():
     augment = args.aug_shift_px > 0 or args.aug_rotate_deg > 0 or args.aug_zoom != (1.0, 1.0)
     if not 0 <= args.aug_anneal_epochs <= args.epochs:
         parser.error("--aug-anneal-epochs must be between 0 and --epochs")
-    if args.aug_anneal_epochs and not (augment or args.aug_blend > 0):
+    if args.aug_anneal_epochs and not (augment or args.aug_blend > 0 or args.aug_mirror > 0):
         parser.error("--aug-anneal-epochs needs some augmentation to fade out")
 
     np.random.seed(args.seed)
@@ -493,6 +499,8 @@ def main():
               f"{args.aug_zoom[1]}, rotation +-{args.aug_rotate_deg} deg")
     if args.aug_blend > 0:
         print(f"Blend: {args.aug_blend:.0%} of the training recordings each epoch")
+    if args.aug_mirror > 0:
+        print(f"Mirror: {args.aug_mirror:.0%} of the training recordings each epoch")
     if args.aug_anneal_epochs:
         print(f"Augmentation fades out over the last {args.aug_anneal_epochs} epochs")
     if args.freeze:
@@ -508,6 +516,8 @@ def main():
     if args.readout_start_ms is not None:
         print(f"Readout: {args.readout} from {args.readout_start_ms:g} ms to the trial end")
     augment_rng = np.random.default_rng(args.seed)
+    # its own generator, so the other augmentation draws are the same as without mirroring
+    mirror_rng = np.random.default_rng((args.seed, 1))
 
     if 2 * peak_input + 2 > args.max_spikes:
         raise ValueError(f"An input neuron fires {peak_input} times; "
@@ -546,7 +556,7 @@ def main():
         aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
         tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
         tau_clamp=args.tau_clamp, freeze=args.freeze, aug_blend=args.aug_blend,
-        aug_anneal_epochs=args.aug_anneal_epochs,
+        aug_mirror=args.aug_mirror, aug_anneal_epochs=args.aug_anneal_epochs,
         hidden_size=args.hidden_size, readout_start_ms=args.readout_start_ms,
         config=config_path, run=args.run,
         cache_dir=str(cache_dir) if cache_dir else None), indent=2))
@@ -602,7 +612,7 @@ def main():
         for epoch in range(args.epochs):
             start = perf_counter()
             epoch_lr = args.lr * lr.factor(epoch)
-            epoch_x, kept = train_x, ""
+            epoch_x, epoch_y, kept = train_x, train_y, ""
             if window is not None:
                 epoch_x = random_windows(train_x, train_len, window, augment_rng,
                                          args.aug_stretch)
@@ -619,6 +629,11 @@ def main():
                                          zoom, args.aug_rotate_deg * strength)
                 kept = sum(len(s.spike_times) for s in epoch_x) / before
                 kept = f", augmented input keeps {kept:.1%} of the spikes"
+            if args.aug_mirror > 0 and strength > 0:
+                mirrored = mirror_rng.random(len(epoch_x)) < args.aug_mirror * strength
+                epoch_x = [mirror_spikes(s) if m else s for s, m in zip(epoch_x, mirrored)]
+                epoch_y = np.where(mirrored, MIRRORED_LABEL[train_y], train_y)
+                kept += f", {mirrored.mean():.0%} mirrored"
             if strength < 1:
                 kept += f", augmentation at {strength:.0%}"
             if args.batch_size * calc_max_spikes(epoch_x) > input_buffer:
@@ -636,12 +651,12 @@ def main():
                 callbacks += [limit_recorder, *lambda_recorders(hidden_layers, args.batch_size)]
             if args.train_all:
                 train_metrics, train_data = compiled.train(
-                    {input_pop: epoch_x}, {output_pop: train_y},
+                    {input_pop: epoch_x}, {output_pop: epoch_y},
                     num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks)
                 val_metrics, val_data = None, None
             else:
                 train_metrics, val_metrics, train_data, val_data = compiled.train_validate(
-                    {input_pop: epoch_x}, {output_pop: train_y},
+                    {input_pop: epoch_x}, {output_pop: epoch_y},
                     validation_x={input_pop: val_x}, validation_y={output_pop: val_y},
                     num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks,
                     validation_callbacks=spike_recorders(hidden_layers, "validation",

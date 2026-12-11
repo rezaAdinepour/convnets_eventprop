@@ -135,6 +135,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `aug_anneal.json` | `best.json` with 512 hidden neurons, augmentation fading out over the last 20 or 40 epochs (`--aug-anneal-epochs`) |
 | `aug_strong.json` | `best.json` with 512 hidden neurons, 1.5x and 2x stronger shift, zoom and rotation |
 | `lr_schedule.json` | `best.json` with 512 hidden neurons, the lr halved whenever validation or the training loss stops improving (`--lr-schedule plateau`), or cosine from 0.012 (also on fold 2) |
+| `mirror.json` | `best.json` with 512 hidden neurons, half of the training recordings mirrored each epoch, left and right labels swapped (`--aug-mirror`) |
 | `cv8.json` | `best.json` with 512 hidden neurons on each of 8 validation folds (see Cross-validation) |
 | `conv_lr.json` | `best.json` with another learning rate (x0.1 to x3) for the conv weights only |
 | `arfa_conv.json` | Diagnostic: conv layers started from the surrogate-gradient kernels of Arfa et al. (`--arfa-scale`), frozen or trained |

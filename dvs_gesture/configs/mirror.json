@@ -1,0 +1,11 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "aug_mirror": 0.5,
+  "runs": {
+    "mirror_50_fold2_seed1": {"val_subjects": [1, 2, 3], "seed": 1},
+    "mirror_50_seed1": {"seed": 1},
+    "mirror_50_fold2_seed2": {"val_subjects": [1, 2, 3], "seed": 2},
+    "mirror_50_seed2": {"seed": 2}
+  }
+}

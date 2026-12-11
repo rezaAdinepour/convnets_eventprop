@@ -163,7 +163,7 @@ the cached encoding, and pixels pulled from outside the sensor are silent. Valid
 test recordings are never augmented. Zoom above 1 or rotation can make several pixels copy
 one source, so the input buffer is then 4x larger, and training stops if an epoch's
 augmented input would not fit. No horizontal flips: they swap the left- and right-arm
-classes.
+classes. `aug_mirror` (stage 15) does flip, and swaps those labels too.
 
 `batch_size` (default 32) is the training batch; it scales that ring memory linearly.
 Inference (`evaluate.py`, `ensemble.py`) always uses batch 32. The run directory keeps
@@ -2216,3 +2216,22 @@ Result (592 predictions, 296 recordings, `Experiments/mirror_test/summary.txt`):
 Next: mirroring as training augmentation, each recording with some probability per epoch, with the
 labels swapped. Expected gain mostly on mirrored guitars; the risk is that the network already
 underfits, and stronger augmentation hurt before (2x: -14 recordings).
+
+## Stage 15: mirroring as augmentation (`configs/mirror.json`)
+
+On branch `feat/mirror-aug`. `--aug-mirror 0.5` (`aug_mirror`) mirrors each training recording left
+to right with probability 0.5 per epoch and swaps the labels of the left and right classes
+(`data.MIRRORED_LABEL`, checked in diagnostics 5). It draws from its own random generator, so shift,
+zoom and rotation are the same as in the runs without it. Validation is not mirrored.
+
+Runs: 512 hidden neurons, 100 epochs, lr 0.012, folds 1 and 2, seeds 1 and 2, against the same
+network without mirroring (`cosine_lr_0.012`):
+
+| Baseline | Seed 1 | Seed 2 |
+|---|---|---|
+| Fold 1 | 134.2/143 (93.8%) | 132.7/143 (92.8%) |
+| Fold 2 | 136.3/153 (89.1%) | 135.9/153 (88.9%) |
+
+Accepted if the mean paired gain of the last-20-epoch validation is at least +2 recordings. Fold 2
+has the mirrored guitars of subject 2 (9 errors in 10 predictions), so a gain is expected there;
+fold 1 has no mirrored player and shows what the augmentation costs.
