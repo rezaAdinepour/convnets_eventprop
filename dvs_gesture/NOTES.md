@@ -2032,15 +2032,42 @@ longer runs.
 
 `best.json` now uses lr 0.012. Every config that builds on `best.json` and was run before this
 (`hidden`, `freeze`, `clip`, `conv_lr`, `blend`, `readout_window`, `aug_anneal`, `aug_strong`,
-`lr_schedule`'s plateau runs, `cv8`) ran with lr 0.006; rerunning them now gives lr 0.012
-unless `--lr 0.006` is passed.
+`lr_schedule`'s plateau runs) ran with lr 0.006; rerunning them now gives lr 0.012
+unless `--lr 0.006` is passed. `cv8` had not been run yet, so it starts at 0.012. The `final*.json`
+configs build on `base.json` and stay at 0.006.
 
 ## Diagnostics 1: what the input looks like (`input_stats.py`)
 
-From the 10 Dec meeting: air drums and air guitar are confused with each other (and clapping
-and arm roll are weak too). Before looking inside the network, check how different their
+From the 10 Dec meeting: compare air drums with air guitar (and with clapping and arm roll,
+which they are confused with). Before looking inside the network, check how different their
 input is. `input_stats.py` reads the same encoded recordings as training (EvDownsampling,
 34x34x2, first 4 s, all 23 training subjects; no test data) and plots, per class, the input
 spike rate over the trial (ON/OFF, whole frame and centre), the share of ON spikes, mean
 spike maps per 1 s window, the spectrum of the spike rate (rhythm), and a few single
 recordings; `summary.txt` has one row per class.
+
+Result (1077 recordings, 23 subjects; `Experiments/input_stats/`), class means:
+
+| Class | Spikes per recording | ON share | Share in centre 16x16 | Peak of the rate spectrum (median) |
+|---|---|---|---|---|
+| Air drums | 62.7k | 0.45 | 0.43 | 4.5 Hz |
+| Air guitar | 37.2k | 0.45 | 0.28 | 4.6 Hz |
+| Hand clapping | 35.6k | 0.45 | 0.78 | 6.0 Hz |
+| Arm roll | 67.6k | 0.44 | 0.66 | 4.0 Hz |
+
+* Air drums and air guitar look different on average: drums give 1.7x the spikes, in two spots
+  side by side; guitar gives one spot (the strumming hand) and a faint trail along the other
+  arm. The difference is in where and how much, not in polarity or in the median peak frequency.
+* Polarity separates nothing: the ON share is 0.44-0.45 in all 11 classes.
+* The pairs the network confuses are alike in one of these numbers. Drums and arm roll (the main
+  drums error) have similar spike counts and both peak near 4.5 Hz. Clapping has the spike count
+  of guitar and the same number of centre spikes as drums (about 27k), and it goes to both.
+* Clapping is faster (power mostly at 5-7.5 Hz), so rhythm does carry information about it.
+  The frequency is that of the spike rate, which can be twice that of the movement.
+* A low spike count alone does not make a class hard: the hand waves have 43-44k and are 94-100%
+  correct on the training set.
+* The rates are flat over the 4 s apart from the first 0.2 s or so, on average.
+
+Limits: these are class means, and the spread over recordings is as large as most of the
+differences between classes, so this does not show that single recordings are separable. The
+centre square is the centre of the image, and the gestures sit in its lower half.
