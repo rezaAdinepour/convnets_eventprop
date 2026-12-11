@@ -2125,17 +2125,30 @@ the readout stopped at each time step, which shows when the decision is made. `d
 has the spikes per pixel of input, conv1, conv2 and conv3 before pooling. The script checks that
 it gets the same predictions as `margins.py`.
 
-First look (seed 1, 16 recordings, same predictions as `margins.py`; hints, not proof):
+Each recording has its own folder with separate figures: `rasters.png`, `spike_rate.png` (mean
+rate per layer over time), `spike_counts.png` (per channel, per hidden neuron) and `output.png`.
 
-* The rhythm reaches the output. The gaps between claps are visible in every layer up to hidden,
-  and the output voltages swing with them. The readout then averages over the 4 s. In the
-  borderline clapping recording of subject 2, the clapping and arm roll outputs take turns at the
-  rhythm of the claps and end up equal (0.36 against 0.35).
+Result (seed 1, 16 recordings, same predictions as `margins.py`; hints, not proof):
+
+* **Where the hands are seems to decide the guitar errors.** In the two guitars that are surely
+  right, the second hand is clearly visible to the right of the strumming hand. In the two
+  borderline ones it is very faint. In the one that is surely wrong (subject 2, called arm
+  roll) it is faint and on the left side: the guitar is mirrored. How many subjects hold it that
+  way is not checked. The augmentation has no mirroring, because it swaps the left and right
+  classes; swapping those labels too would allow it.
+* The clapping examples differ in place and shape as well: the surely wrong one (right hand
+  wave) is a single small blob on the left with the fewest spikes of all 16, one borderline
+  example is flat and wide, like arm roll, the other high up and wide (called other).
+* The rhythm survives up to hidden. In the clapping recordings of subjects 23 and 2 the rate falls
+  to nearly 0 between claps in every layer, so the layers do not smear it out.
+* The readout averages over the 4 s. In both borderline clapping recordings the two leading
+  outputs take turns and end up close. This is not general: in the borderline drums and guitar
+  recordings they rise together, or one leads early and the other late.
 * The sure decisions are made early: in 9 of the 10 confident recordings the final answer
   leads for good within 0.4 s, the tenth (guitar called arm roll) from 0.84 s. Five of the
   six borderline ones still change the leader after 3.3 s.
-* In the recordings looked at closely, all channels of conv1 and conv2 fire almost equally often,
-  so the spike count says little about which features a recording contains.
-* The guitar of subject 2 that is surely called arm roll shows one blob near the middle and
-  only a faint second arm, unlike the two guitars that are surely right.
-* Conv3 has 7x7 positions, and the two hands are no longer separate in its density maps.
+* In the recordings looked at closely, the channels of each conv layer have similar spike
+  counts, so the count of a channel says little about what it detects. In hidden a minority of
+  the neurons makes most of the spikes.
+* In conv3 (7x7) the two hands of the drums are still apart in one surely right example and
+  hardly in the others, so the maps do not show that conv3 loses them.
