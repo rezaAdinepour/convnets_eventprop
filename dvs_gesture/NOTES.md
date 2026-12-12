@@ -2236,3 +2236,38 @@ without augmentation (runs with lr 0.006), so new subjects are not the only prob
    does not use it; if not, the input (4 s, 32x32, EvDownsampling) may be what limits it.
 
 Runs: `cosine_lr_0.012`, folds 1 and 2, seeds 1 and 2. No test data.
+
+Result (`Experiments/clapping/`, 97 claps of 23 subjects; every clap is in the training set of two or
+four of the networks):
+
+| Clapping | Right |
+|---|---|
+| Training recordings, all subjects | 78.0% (all classes 92.8%) |
+| The six validation subjects, by the networks that trained on them | 86.5% (all classes 97.3%) |
+| The same recordings, by the networks that did not | 59.6% (all classes 91.0%) |
+
+* **This corrects the reason given above: with lr 0.012 clapping is mainly a problem of new
+  subjects.** The 60-64% on training recordings was with lr 0.006; `cosine_lr_0.012_seed1` gets 82%
+  on the same 84 claps where `hidden_512_seed1` got 60%. On the same 26 claps the accuracy falls
+  by 27 points when the subject is new, against 6 points over all classes.
+* People clap differently, and each of them in much the same way every time (`recognised.png`).
+  Subject 3 claps high up with wide arms, which only subject 9 comes near: 100% when trained on,
+  12.5% when new. Subject 1 claps wide: 90% against 40%. Subject 23 claps small in the middle, as
+  many do: 100% in both. Only 20 subjects are in training.
+* A smaller part fails in training too: 13 of 97 claps are missed by most networks that trained
+  on them, 8 of them from subjects 4, 7 and 14. Those are low and flat and mostly called arm
+  roll, which has that shape.
+* No single number separates missed from recognised claps (rank correlations at most 0.25). In
+  rhythm the missed ones are still claps: 5.5 Hz and modulation 0.56, against 4.0 Hz and 0.34 for
+  arm roll. So the network may go by shape more than by rhythm. Not shown yet.
+* The logistic regression finds 10 of the 13 missed claps from the rhythm alone, without having
+  seen the subject, so the information is in the input. It is no better than the network overall
+  (72.9% against 91.0%) nor on the claps of the validation subjects (50.0% against 59.6%).
+* The validation subjects clap in unusual ways: the same regression gets 50% of their claps and 87% of
+  those of the other 17 subjects. Folds 1 and 2 probably show clapping worse than it is on
+  average; the 8 folds of `cv8.json` will tell.
+
+Limits: 26 validation claps of six subjects, and recordings of one subject are alike.
+
+Next: does the trained network use rhythm at all? Jitter the spike times of the validation input
+(same places and counts, rhythm blurred) and see how far each class falls. No training.
