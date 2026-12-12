@@ -2253,4 +2253,28 @@ against 84.7-86.2%), and their validation is behind in epochs 20-59 in most bloc
 80-99 validation still rises by 1.4-2.4 recordings in all four, against -0.6 to +0.7 in the
 baselines. A longer run might therefore favour mirroring, but this is not tested.
 
-Open: whether the fold 2 gain comes from the mirrored guitars of subject 2 (needs the readouts).
+Per class at the last epoch (`ensemble.py --swa-epochs 0`, `Experiments/readouts_mirror50_fold1` and
+`_fold2`, against `readouts_lr012_fold1` and `_fold2`; both folds, two seeds, 592 predictions):
+
+| Class | Baseline | Mirror 50% |
+|---|---|---|
+| Air guitar | 75.9% | 96.3% |
+| Air guitar, fold 2 only | 60.7% | 92.9% |
+| Hand clapping | 59.6% | 55.8% |
+| Air drums | 92.6% | 88.9% |
+| Other gestures | 81.5% | 79.6% |
+| All classes | 91.0% | 92.1% |
+| All without air guitar | 92.6% | 91.6% |
+
+* **The mirrored guitars are fixed.** At least 8 of the 10 guitar predictions of subject 2 are now
+  right (1 of 10 before): fold 2 has only 2 guitar errors left. Subject 2 goes from 88.9% to 96.3%
+  over all classes; subjects 1 and 3 do not change (101 -> 100 of 110, 74 -> 74 of 88).
+* The other classes lose 5 of 538 predictions (clapping -2, air drums -2, left arm cw -2, left arm
+  ccw -1, other -1, arm roll +2, right hand wave +1). Too few to call a real loss, but no sign of
+  a gain either.
+* The ensemble of the two seeds does not gain: 138 -> 136 on fold 1, 138 -> 139 on fold 2.
+* Fold 2 overstates the benefit: 5 of its 14 guitars are mirrored. In the 23 training subjects it is
+  10 of 98 guitars, about 1% of all recordings, so that is roughly the most it can add on average.
+
+**Decision: not adopted, and no longer run for now.** It repairs a real but rare failure. Clapping
+is the largest error left (23 of the 47 errors with mirroring) and mirroring does not help it.
