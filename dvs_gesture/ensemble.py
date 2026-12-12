@@ -1,6 +1,6 @@
 """Validation (or test) accuracy of single runs, their weight averages (SWA) and seed ensembles.
 
-    python ensemble.py WORK_DIR RUN_DIR [RUN_DIR ...] [--test [--split-runs]]
+    python ensemble.py WORK_DIR RUN_DIR [RUN_DIR ...] [--train | --test [--split-runs]]
 """
 import argparse
 import csv
@@ -62,6 +62,8 @@ def main():
     parser.add_argument("--swa-epochs", type=int, default=20,
                         help="0: no SWA")
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--train", action="store_true",
+                        help="training recordings of the runs, without augmentation")
     parser.add_argument("--split-runs", action="store_true",
                         help="with --test: also runs trained on the validation split "
                              "(analysis only, never to choose anything)")
@@ -72,6 +74,8 @@ def main():
     args = parser.parse_args()
     if args.split_runs and not args.test:
         parser.error("--split-runs needs --test")
+    if args.train and args.test:
+        parser.error("give --train or --test, not both")
     if args.mirror and args.test:
         parser.error("--mirror is only for validation")
 
@@ -96,7 +100,10 @@ def main():
         indices = list(range(len(dataset)))
     else:
         dataset = load_dataset(args.data.resolve(), train=True)
-        _, indices = split_train_validation(dataset, config["val_subjects"])
+        train_indices, indices = split_train_validation(dataset, config["val_subjects"])
+        if args.train:
+            # same recordings as the training cache
+            indices = train_indices
     x, y, _ = encode_recordings(dataset, indices, config["encoding"],
                                 trial_ms=config.get("trial_ms"), cache_dir=config.get("cache_dir"),
                                 crop_ms=config.get("crop_ms"),
@@ -143,7 +150,8 @@ def main():
                 pop.neuron.tau_mem = np.load(tau)
         readouts[name] = predict(mean_weights(d, connections, [epoch]))
         correct = (readouts[name].argmax(axis=1) == y).sum()
-        logged = "" if args.test else f" (logged during training: {logged_validation(d, epoch)})"
+        logged = ("" if args.test or args.train
+                  else f" (logged during training: {logged_validation(d, epoch)})")
         print(f"{d.parent.name if d.name == 'train' else d.name}, epoch {epoch}: "
               f"{correct}/{len(y)}{logged}")
         if args.swa_epochs > 0:

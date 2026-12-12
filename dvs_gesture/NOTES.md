@@ -2216,3 +2216,23 @@ Result (592 predictions, 296 recordings, `Experiments/mirror_test/summary.txt`):
 Next: mirroring as training augmentation, each recording with some probability per epoch, with the
 labels swapped. Expected gain mostly on mirrored guitars; the risk is that the network already
 underfits, and stronger augmentation hurt before (2x: -14 recordings).
+
+(Stage 15, mirroring as augmentation, is on branch `feat/mirror-aug`; not adopted. It fixes the
+mirrored guitars, fold 2 guitar 60.7% -> 92.9%, but the mean gain is +1.1 recordings, below the +2
+rule, and clapping does not improve.)
+
+## Diagnostics 6: why hand clapping is missed (`clapping.py`)
+
+Clapping is the weakest class on validation (59.6%) and stays at 60-64% on the training recordings
+without augmentation (runs with lr 0.006), so new subjects are not the only problem. `ensemble.py
+--train` saves the readouts on the training recordings; `clapping.py` uses them for three questions:
+
+1. Are the same claps missed by every network (a property of the recording) or does it depend on
+   the seed and the fold?
+2. How do the missed claps differ from the recognised ones in amount, place, size, rhythm and in
+   whether the left and right half move together, and do they look like the class they are called?
+3. Does a logistic regression on a coarse spike map and the rhythm, tested on unseen subjects,
+   find the claps that the network misses? If so, the information is in the input and the network
+   does not use it; if not, the input (4 s, 32x32, EvDownsampling) may be what limits it.
+
+Runs: `cosine_lr_0.012`, folds 1 and 2, seeds 1 and 2. No test data.
