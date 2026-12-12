@@ -2235,3 +2235,22 @@ network without mirroring (`cosine_lr_0.012`):
 Accepted if the mean paired gain of the last-20-epoch validation is at least +2 recordings. Fold 2
 has the mirrored guitars of subject 2 (9 errors in 10 predictions), so a gain is expected there;
 fold 1 has no mirrored player and shows what the augmentation costs.
+
+Result (last-20-epoch validation, recordings and %):
+
+| Pair | Baseline | Mirror 50% | Gain |
+|---|---|---|---|
+| Fold 1, seed 1 | 134.2 (93.8%) | 131.9 (92.3%) | -2.25 |
+| Fold 1, seed 2 | 132.7 (92.8%) | 134.2 (93.8%) | +1.45 |
+| Fold 2, seed 1 | 136.3 (89.1%) | 137.9 (90.1%) | +1.55 |
+| Fold 2, seed 2 | 135.9 (88.9%) | 139.7 (91.3%) | +3.75 |
+
+Mean gain +1.1 recordings (+0.7 points): fold 1 -0.4, fold 2 +2.65. **Below +2, so not accepted at
+100 epochs.** The gain is on fold 2, where it was expected; on fold 1 the two seeds disagree.
+
+The mirrored runs learn more slowly. Their train accuracy at the end is 2.0-3.1 points lower (81.9-83.6%
+against 84.7-86.2%), and their validation is behind in epochs 20-59 in most blocks. From epochs 60-79 to
+80-99 validation still rises by 1.4-2.4 recordings in all four, against -0.6 to +0.7 in the
+baselines. A longer run might therefore favour mirroring, but this is not tested.
+
+Open: whether the fold 2 gain comes from the mirrored guitars of subject 2 (needs the readouts).
