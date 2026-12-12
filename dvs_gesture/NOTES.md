@@ -2288,3 +2288,38 @@ under both needs the order of events. If clapping stays near 60% in both, the ne
 its rhythm, although it is in the input (diagnostics 6).
 
 Runs: `cosine_lr_0.012`, folds 1 and 2, seeds 1 and 2. No training, no test data.
+
+Result (592 predictions, `Experiments/timing_test/`; the unchanged input gives the logged accuracy
+of all four runs):
+
+| Accuracy (%) | Unchanged | Shuffled 100 ms | 50 ms | 25 ms | Jitter 25 ms | 50 ms | 100 ms | 200 ms |
+|---|---|---|---|---|---|---|---|---|
+| All classes | 91.0 | 90.5 | 88.9 | 86.8 | 90.4 | 85.8 | 70.1 | 52.9 |
+| Hand clapping | 59.6 | 57.7 | 59.6 | 57.7 | 57.7 | 53.8 | 40.4 | 40.4 |
+| Air drums | 92.6 | 90.7 | 88.9 | 90.7 | 92.6 | 92.6 | 75.9 | 72.2 |
+| Air guitar | 75.9 | 75.9 | 74.1 | 75.9 | 72.2 | 64.8 | 59.3 | 63.0 |
+| Four arm rotations, mean | 100 | 99.1 | 96.8 | 94.4 | 99.5 | 94.9 | 70.4 | 29.6 |
+
+* **The network does not use the rhythm of clapping.** Blocks of 50 or 25 ms are much shorter than one
+  period of its 6 Hz rhythm (167 ms), and in random order clapping stays at 58-60%.
+* **The order of events hardly matters for any class.** With 100 ms blocks in random order 97.5% of
+  the answers are the same, with 25 ms blocks still 92.2%. The network works like a vote over
+  short snapshots: what it needs is inside about 25-50 ms, even the direction of the arm
+  rotations. This fits its memory (tau_mem 50 ms in hidden, 20 ms in the output) and a readout
+  that averages over the trial.
+* Spike times to 10-25 ms do not matter either (91.4%, 90.4%).
+* Jitter of 100 ms and more does hurt (70.1%, 52.9%), most of all the rotations. That is not
+  about order, since shuffling leaves them at 94%: it smears the moving edge within each
+  snapshot.
+* Clapping falls to 40% at 100 ms jitter but not when shuffled, so it does use the bursts of
+  spikes inside a snapshot, not when they come.
+
+So rhythm is in the input (diagnostics 6: 46% over 11 classes and 64% of the claps from rhythm
+alone) and the network leaves it unused. Not shown: that using it would help. Earlier attempts at
+longer memory: recurrent hidden layer -1.6 (fits training better, validates worse), tau_mem per
+neuron up to 200 ms -0.8, tau_mem 100 ms -4.7, output delays no gain. Adaptive thresholds were
+never finished.
+
+Next, before any training: is there something to gain? Combine the validation predictions of the
+network with those of a rhythm classifier trained on the training subjects only. If the mix is no
+better than the network, longer memory is not worth more GPU time.
