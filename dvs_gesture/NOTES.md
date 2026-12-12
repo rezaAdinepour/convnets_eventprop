@@ -2341,3 +2341,30 @@ If rhythm gains clearly more than the control (about +2 recordings per run, the 
 network with a longer memory (adaptive thresholds, never finished) is worth training. If not,
 clapping needs more varied training data rather than more memory. A negative result only covers
 these simple features. Runs: `cosine_lr_0.012`, folds 1 and 2, seeds 1 and 2. No test data.
+
+Result (592 predictions, network alone 91.0%, clapping 59.6%; `Experiments/rhythm_mix/`):
+
+| Regression | Alone | Right where the network is wrong | Mixed, best equal weight (flattering) | Mixed, weight from the other fold |
+|---|---|---|---|---|
+| where (control) | 67.2% | 30.2% | 91.7% | 91.0%, +0.0 recordings per run |
+| rhythm | 43.2% | 50.9% | 92.4% | 85.1%, -8.75 |
+| rhythm+ | 52.4% | 62.3% | 93.4% | 91.7%, +1.0 |
+
+* **The fair gain is below the +2 set beforehand, so longer memory (adaptive thresholds) is not
+  trained now.**
+* This is not proof that rhythm is useless. `rhythm+` is right on 62% of the network's errors, twice
+  the control, and for every equal weight from 0.1 to 1 the mix is above both the network and the
+  control (92.1-93.4%). Clapping rises to 63-69%.
+* The weak point is the weight. The two folds want different ones (`rhythm+` 0.25 and 1, `rhythm` 0
+  and 2), and one fold is too little to choose it. With weight 0.25 in both, `rhythm+` gains 3
+  recordings over the two runs of fold 1 and 11 over those of fold 2: most of it is on fold 2,
+  the fold with the unusual subjects.
+* The regression gets spectra over the whole 4 s. A network with adaptive thresholds would not
+  compute that, so even a real gain here would not carry over directly.
+* With the eight folds of `cv8.json` the weight can be chosen on seven and tested on the eighth.
+  Repeat this then (the script takes two folds now).
+
+Next: the larger cause from diagnostics 6, new people clapping in shapes the network has not seen.
+The augmentation zooms both axes together, so it never makes a gesture wider or flatter. A
+separate zoom per axis would. Stronger augmentation as a whole did not help (stage 12), so only
+the aspect ratio should change, with everything else as it is.
