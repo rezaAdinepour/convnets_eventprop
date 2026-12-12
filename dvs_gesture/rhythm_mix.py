@@ -121,16 +121,17 @@ def main():
         return [int(correct[m].sum()) - int(network[m].sum()) for m in run_masks]
 
     lines = [f"{len(y)} validation predictions of {len(runs)} runs; the network alone "
-        claps = 100 * alone[y == CLAPPING].mean()
-        lines.append(f"{source:<9} {100 * alone.mean():5.1f}% {claps:8.1f}% "
+             f"{100 * network.mean():.1f}%, clapping {100 * network[y == CLAPPING].mean():.1f}%", "",
              "1. THE REGRESSIONS ALONE (trained on the other subjects)",
              f"{'':<9} {'all':>6} {'clapping':>9} {'right where the network is wrong':>33}"]
     for source in inputs:
         alone = np.concatenate([p.argmax(axis=1) for p in other[source]]) == y
-        lines.append(f"{source:<9} {100 * alone.mean():5.1f}% {100 * alone[y == CLAPPING].mean():8.1f}% "
+        claps = 100 * alone[y == CLAPPING].mean()
+        lines.append(f"{source:<9} {100 * alone.mean():5.1f}% {claps:8.1f}% "
                      f"{100 * alone[~network].mean():32.1f}%")
 
-    lines += ["", "2. MIXED WITH THE NETWORK, SAME WEIGHT IN BOTH FOLDS (all classes / clapping, %)",
+    lines += ["",
+              "2. MIXED WITH THE NETWORK, SAME WEIGHT IN BOTH FOLDS (all classes / clapping, %)",
               f"{'weight':<9}" + "".join(f"{w:>15g}" for w in WEIGHTS)]
     curves = {}
     for source in inputs:
