@@ -2368,3 +2368,28 @@ Next: the larger cause from diagnostics 6, new people clapping in shapes the net
 The augmentation zooms both axes together, so it never makes a gesture wider or flatter. A
 separate zoom per axis would. Stronger augmentation as a whole did not help (stage 12), so only
 the aspect ratio should change, with everything else as it is.
+
+## Stage 16: aspect ratio as augmentation (`configs/aspect.json`)
+
+On branch `feat/aspect-aug`. New people clap in shapes the network has not seen (diagnostics 6): high
+with wide arms, low and flat, small in the middle. The zoom scales both axes together and never
+changes that shape. `--aug-aspect 1.5` (`aug_aspect`) stretches each training recording along one
+axis and shrinks it along the other by the same factor, so the area stays: the width to height ratio
+changes by a random factor between 1/1.5 and 1.5 per epoch, wide and tall equally often. Each axis
+alone changes by at most 1.22x, on top of the zoom of 0.8-1.2; the stretch is applied before the
+rotation. Labels stay. It applies to every class, not only to clapping.
+
+It draws from its own random generator, so shift, zoom and rotation are the same as in the
+baselines. Only one strength is tried: stage 12 showed that 1.5x on everything is level and 2x much
+worse.
+
+Runs: 512 hidden neurons, 100 epochs, lr 0.012, folds 1 and 2, seeds 1 and 2, against
+`cosine_lr_0.012`:
+
+| Baseline (last 20 epochs) | Seed 1 | Seed 2 |
+|---|---|---|
+| Fold 1 | 134.2/143 (93.8%) | 132.7/143 (92.8%) |
+| Fold 2 | 136.3/153 (89.1%) | 135.9/153 (88.9%) |
+
+Accepted if the mean paired gain of the last-20-epoch validation is at least +2 recordings. Clapping
+(59.6% at the last epoch) is the class it is meant for and is looked at either way.

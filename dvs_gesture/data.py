@@ -266,8 +266,9 @@ def max_spikes_per_neuron(spikes):
     return max(int(np.diff(s.end_spikes, prepend=0).max()) for s in spikes)
 
 
-def augment_spikes(spikes, rng, shift_px=0.0, zoom=(1.0, 1.0), rotate_deg=0.0):
+def augment_spikes(spikes, rng, shift_px=0.0, zoom=(1.0, 1.0), rotate_deg=0.0, aspects=None):
     # nearest source pixel, so no neuron fires more often than before
+    # aspects: per recording, how much wider (> 1) or taller (< 1) it gets at the same area
     width, height, _ = INPUT_SHAPE
     channels = len(spikes[0].end_spikes) // (width * height)
     inner = SENSOR_SIZE // SPATIAL_FACTOR
@@ -276,13 +277,16 @@ def augment_spikes(spikes, rng, shift_px=0.0, zoom=(1.0, 1.0), rotate_deg=0.0):
     dest_pixel = ((grid_y + BORDER) * width + grid_x + BORDER).ravel()
     u_base, v_base = (grid_x - centre).ravel(), (grid_y - centre).ravel()
     augmented = []
-    for s in spikes:
+    for s, aspect in zip(spikes, np.ones(len(spikes)) if aspects is None else aspects):
         dx, dy = rng.uniform(-shift_px, shift_px, 2)
         factor = rng.uniform(*zoom)
+        wide = np.sqrt(aspect)
         angle = np.deg2rad(rng.uniform(-rotate_deg, rotate_deg))
         u, v = u_base - dx, v_base - dy
-        src_x = np.rint((np.cos(angle) * u + np.sin(angle) * v) / factor + centre).astype(int)
-        src_y = np.rint((-np.sin(angle) * u + np.cos(angle) * v) / factor + centre).astype(int)
+        src_x = np.rint((np.cos(angle) * u + np.sin(angle) * v) / (factor * wide)
+                        + centre).astype(int)
+        src_y = np.rint((-np.sin(angle) * u + np.cos(angle) * v) / (factor / wide)
+                        + centre).astype(int)
         valid = (src_x >= 0) & (src_x < inner) & (src_y >= 0) & (src_y < inner)
         src_pixel = (src_y[valid] + BORDER) * width + src_x[valid] + BORDER
 
@@ -387,8 +391,8 @@ def spike_ids(spikes):
     return np.repeat(np.arange(len(spikes.end_spikes)), np.diff(spikes.end_spikes, prepend=0))
 
 
-def augmentation_growth(zoom, rotate_deg):
-    return 1 if zoom[1] <= 1.0 and rotate_deg == 0.0 else 4
+def augmentation_growth(zoom, rotate_deg, aspect=1.0):
+    return 1 if zoom[1] <= 1.0 and rotate_deg == 0.0 and aspect == 1.0 else 4
 
 
 def crop_window(spikes, start_ms, window_ms, factor=1.0):

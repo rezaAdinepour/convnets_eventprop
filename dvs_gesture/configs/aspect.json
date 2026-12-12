@@ -1,0 +1,11 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "aug_aspect": 1.5,
+  "runs": {
+    "aspect_1.5_fold2_seed1": {"val_subjects": [1, 2, 3], "seed": 1},
+    "aspect_1.5_seed1": {"seed": 1},
+    "aspect_1.5_fold2_seed2": {"val_subjects": [1, 2, 3], "seed": 2},
+    "aspect_1.5_seed2": {"seed": 2}
+  }
+}

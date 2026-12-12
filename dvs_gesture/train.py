@@ -342,6 +342,9 @@ def main():
     parser.add_argument("--aug-shift-px", type=float, default=0.0)
     parser.add_argument("--aug-zoom", type=float, nargs=2, default=(1.0, 1.0))
     parser.add_argument("--aug-rotate-deg", type=float, default=0.0)
+    parser.add_argument("--aug-aspect", type=float, default=1.0,
+                        help="stretch one axis against the other by a random ratio of up to this, "
+                             "at the same area (1: off)")
     parser.add_argument("--aug-window-ms", type=int, default=None,
                         help="train on random windows of this length (needs whole recordings)")
     parser.add_argument("--aug-stretch", type=float, nargs=2, default=(1.0, 1.0),
@@ -422,6 +425,8 @@ def main():
         parser.error("--tau-lr must be >= 0 and --tau-clamp needs 0 < low < high")
     if args.no_hidden and "hidden" in args.tau_layers:
         parser.error("--tau-layers hidden needs the hidden layer")
+    if args.aug_aspect < 1:
+        parser.error("--aug-aspect must be >= 1")
     if not 0 <= args.aug_blend <= 1:
         parser.error("--aug-blend must be in [0, 1]")
     if args.reg_target_conv is not None and args.reg_target_conv <= 0:
@@ -431,7 +436,8 @@ def main():
     if args.adapt_beta > 0 and (args.no_hidden or args.subtract_reset
                                 or "hidden" in args.tau_layers):
         parser.error("--adapt-beta needs the hidden layer, the plain reset and no hidden tau")
-    augment = args.aug_shift_px > 0 or args.aug_rotate_deg > 0 or args.aug_zoom != (1.0, 1.0)
+    augment = (args.aug_shift_px > 0 or args.aug_rotate_deg > 0 or args.aug_zoom != (1.0, 1.0)
+               or args.aug_aspect > 1)
     if not 0 <= args.aug_anneal_epochs <= args.epochs:
         parser.error("--aug-anneal-epochs must be between 0 and --epochs")
     if args.aug_anneal_epochs and not (augment or args.aug_blend > 0):
@@ -465,7 +471,8 @@ def main():
         train_y = np.concatenate((train_y, val_y))
         train_len = np.concatenate((train_len, val_len))
         val_x, val_y = [], val_y[:0]
-    growth = augmentation_growth(args.aug_zoom, args.aug_rotate_deg) if augment else 1
+    growth = (augmentation_growth(args.aug_zoom, args.aug_rotate_deg, args.aug_aspect)
+              if augment else 1)
     if window is None:
         input_spikes = calc_max_spikes(train_x + val_x)
         peak_input = max_spikes_per_neuron(train_x + val_x)
@@ -491,6 +498,8 @@ def main():
     if augment:
         print(f"Augmentation: shift +-{args.aug_shift_px} px, zoom {args.aug_zoom[0]}-"
               f"{args.aug_zoom[1]}, rotation +-{args.aug_rotate_deg} deg")
+    if args.aug_aspect > 1:
+        print(f"Aspect ratio: up to {args.aug_aspect:g}x wider or taller")
     if args.aug_blend > 0:
         print(f"Blend: {args.aug_blend:.0%} of the training recordings each epoch")
     if args.aug_anneal_epochs:
@@ -508,6 +517,8 @@ def main():
     if args.readout_start_ms is not None:
         print(f"Readout: {args.readout} from {args.readout_start_ms:g} ms to the trial end")
     augment_rng = np.random.default_rng(args.seed)
+    # its own generator, so the other augmentation draws are the same as without it
+    aspect_rng = np.random.default_rng((args.seed, 2))
 
     if 2 * peak_input + 2 > args.max_spikes:
         raise ValueError(f"An input neuron fires {peak_input} times; "
@@ -542,7 +553,7 @@ def main():
         adapt_beta=args.adapt_beta, adapt_tau_ms=args.adapt_tau_ms,
         evd_params=evd_params,
         aug_shift_px=args.aug_shift_px, aug_zoom=args.aug_zoom,
-        aug_rotate_deg=args.aug_rotate_deg,
+        aug_rotate_deg=args.aug_rotate_deg, aug_aspect=args.aug_aspect,
         aug_window_ms=args.aug_window_ms, aug_stretch=args.aug_stretch,
         tau_layers=args.tau_layers, tau_init=args.tau_init, tau_lr=args.tau_lr,
         tau_clamp=args.tau_clamp, freeze=args.freeze, aug_blend=args.aug_blend,
@@ -615,8 +626,11 @@ def main():
                 before = sum(len(s.spike_times) for s in epoch_x)
                 zoom = (args.aug_zoom if strength == 1 else
                         tuple(1.0 + strength * (z - 1.0) for z in args.aug_zoom))
+                # wide and tall are equally likely
+                aspects = np.exp(strength * np.log(args.aug_aspect)
+                                 * aspect_rng.uniform(-1, 1, len(epoch_x)))
                 epoch_x = augment_spikes(epoch_x, augment_rng, args.aug_shift_px * strength,
-                                         zoom, args.aug_rotate_deg * strength)
+                                         zoom, args.aug_rotate_deg * strength, aspects)
                 kept = sum(len(s.spike_times) for s in epoch_x) / before
                 kept = f", augmented input keeps {kept:.1%} of the spikes"
             if strength < 1:
