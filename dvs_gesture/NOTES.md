@@ -2271,3 +2271,20 @@ Limits: 26 validation claps of six subjects, and recordings of one subject are a
 
 Next: does the trained network use rhythm at all? Jitter the spike times of the validation input
 (same places and counts, rhythm blurred) and see how far each class falls. No training.
+
+## Diagnostics 7: does the network use the timing? (`timing_test.py`)
+
+The trained networks score validation input in which every spike keeps its place and their number
+stays the same, but the timing is damaged in two ways (`ensemble.py --jitter-ms`, `--shuffle-ms`):
+
+* Jitter: every spike moves on its own by a Gaussian step (sd 10-200 ms). 50 ms leaves 17% of a 6 Hz
+  rhythm and 95% of a 1 Hz movement.
+* Shuffled blocks: the trial is cut into blocks of 500-25 ms in random order. The rhythm breaks,
+  but the bursts within a block stay, which jitter also removes.
+
+A class that stays as good does not need the timing. A class that falls under jitter only may just
+lack the bursts that drive the neurons, since the network never saw blurred input; one that falls
+under both needs the order of events. If clapping stays near 60% in both, the network does not use
+its rhythm, although it is in the input (diagnostics 6).
+
+Runs: `cosine_lr_0.012`, folds 1 and 2, seeds 1 and 2. No training, no test data.

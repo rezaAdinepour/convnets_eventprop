@@ -13,8 +13,8 @@ from ml_genn.utils.data import calc_max_spikes
 from tonic.datasets import DVSGesture
 
 from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, MIRRORED_LABEL,
-                  VALIDATION_SUBJECTS, encode_recordings, input_channels, load_dataset,
-                  mirror_spikes, split_train_validation)
+                  VALIDATION_SUBJECTS, encode_recordings, input_channels, jitter_spikes,
+                  load_dataset, mirror_spikes, shuffle_blocks, split_train_validation)
 from model import (BATCH_SIZE, CHANNELS, HIDDEN_SIZE, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS,
                    build_network, compile_for_inference)
 from plots import train_dir
@@ -70,6 +70,11 @@ def main():
     parser.add_argument("--mirror", action="store_true",
                         help="validation only: swap left and right of the input, and the labels "
                              "of the left and right classes with it (for mirror_test.py)")
+    parser.add_argument("--jitter-ms", type=int, default=0,
+                        help="not with --test: blur the spike times by this sd "
+                             "(for timing_test.py)")
+    parser.add_argument("--shuffle-ms", type=int, default=0,
+                        help="not with --test: put blocks of this length in random order")
     parser.add_argument("--data", type=Path, default=DATA_DIR)
     args = parser.parse_args()
     if args.split_runs and not args.test:
@@ -78,6 +83,10 @@ def main():
         parser.error("give --train or --test, not both")
     if args.mirror and args.test:
         parser.error("--mirror is only for validation")
+    if args.test and (args.jitter_ms or args.shuffle_ms):
+        parser.error("--jitter-ms and --shuffle-ms are not for the test set")
+    if args.jitter_ms < 0 or args.shuffle_ms < 0 or (args.jitter_ms and args.shuffle_ms):
+        parser.error("give one of --jitter-ms and --shuffle-ms, above 0")
 
     run_dirs = [train_dir(d) for d in args.run_dirs]
     configs = [load_run_config(d, args.test, args.split_runs) for d in run_dirs]
@@ -112,6 +121,15 @@ def main():
     if args.mirror:
         x, y = [mirror_spikes(s) for s in x], MIRRORED_LABEL[y]
         print("Input mirrored, left and right labels swapped")
+    if args.jitter_ms or args.shuffle_ms:
+        trial_ms = config["crop_ms"]
+        if not trial_ms or (args.shuffle_ms and trial_ms % args.shuffle_ms):
+            raise SystemExit("This needs cropped recordings, and a whole number of blocks in them")
+        rng = np.random.default_rng(0)
+        change, size = ((jitter_spikes, args.jitter_ms) if args.jitter_ms
+                        else (shuffle_blocks, args.shuffle_ms))
+        x = [change(s, rng, size, trial_ms) for s in x]
+        print(f"Input changed by {change.__name__}, {size} ms")
     subjects = np.array([dataset.users[i] for i in indices])
 
     # build once, a second build renames the layers

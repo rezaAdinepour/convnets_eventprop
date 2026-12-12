@@ -321,6 +321,30 @@ def mirror_spikes(spikes):
     return PreprocessedSpikes(new_end, spikes.spike_times[index])
 
 
+def _retimed(spikes, times, trial_ms):
+    """The same spikes at other times (whole ms), sorted again within each neuron."""
+    times = np.clip(np.rint(times), 0, trial_ms - 1)
+    counts = np.diff(spikes.end_spikes, prepend=0)
+    order = np.lexsort((times, np.repeat(np.arange(len(counts)), counts)))
+    return PreprocessedSpikes(spikes.end_spikes, times[order].astype(spikes.spike_times.dtype))
+
+
+def jitter_spikes(spikes, rng, sd_ms, trial_ms):
+    """Move every spike on its own by a Gaussian step: same places and counts, blurred timing."""
+    times = np.abs(spikes.spike_times + rng.normal(0.0, sd_ms, len(spikes.spike_times)))
+    # reflected at both ends of the trial
+    return _retimed(spikes, np.where(times >= trial_ms, 2 * trial_ms - times, times), trial_ms)
+
+
+def shuffle_blocks(spikes, rng, block_ms, trial_ms):
+    """Cut the trial into blocks and put them in random order: timing within a block is kept."""
+    order = rng.permutation(trial_ms // block_ms)
+    old = np.minimum(spikes.spike_times, trial_ms - 1)
+    block = (old // block_ms).astype(int)
+    times = (order[block] - block) * block_ms + old
+    return _retimed(spikes, times, trial_ms)
+
+
 def blend_spikes(spikes, labels, rng, fraction, trial_ms):
     # blend augmentation of Nowotny et al. (arXiv 2212.01232): a random fraction of the
     # recordings is replaced by a mix with another recording of the same class, moved onto its
