@@ -159,4 +159,5 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `mirror_test.py` | Diagnostic: a trained network on mirrored input (`ensemble.py --mirror`) |
 | `clapping.py` | Diagnostic: which hand clapping recordings are missed, how they differ, and whether a simple classifier finds them |
 | `timing_test.py` | Diagnostic: a trained network on input with blurred or shuffled spike times: does it use the rhythm? |
+| `rhythm_mix.py` | Diagnostic: would the network gain from a rhythm classifier next to it? |
 | `third_party/` | EvDownsampling (MIT) and the Arfa et al. checkpoint (Apache 2.0), also used by `arfa_conv.json` |

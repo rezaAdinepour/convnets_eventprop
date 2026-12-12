@@ -2323,3 +2323,21 @@ never finished.
 Next, before any training: is there something to gain? Combine the validation predictions of the
 network with those of a rhythm classifier trained on the training subjects only. If the mix is no
 better than the network, longer memory is not worth more GPU time.
+
+## Diagnostics 8: is there anything to gain from the rhythm? (`rhythm_mix.py`)
+
+The network ignores the rhythm (diagnostics 7). Before training a network with a longer memory, this
+checks whether the rhythm would correct its errors at all. A logistic regression on rhythm features is
+trained on the 20 training subjects of each fold, and its probabilities on the validation subjects
+are mixed with those of the network: log p = log p_network + w log p_rhythm.
+
+* Control: the same with a regression on a coarse spike map, which the network already uses. Any
+  second opinion can help a little; rhythm has to beat this one.
+* w is taken from the other fold, since the best w on the same recordings would flatter the mix.
+* `rhythm+` also has the rhythm of the left, right, upper and lower half and how they move
+  together, in case the simple features are too poor.
+
+If rhythm gains clearly more than the control (about +2 recordings per run, the usual rule), a
+network with a longer memory (adaptive thresholds, never finished) is worth training. If not,
+clapping needs more varied training data rather than more memory. A negative result only covers
+these simple features. Runs: `cosine_lr_0.012`, folds 1 and 2, seeds 1 and 2. No test data.
