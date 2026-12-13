@@ -2412,4 +2412,28 @@ cannot be told from chance in the choice of people. Training accuracy is 1.3-1.7
 four runs. Fold 2 still rises from epochs 60-79 to 80-99 (+2.4 and +2.6), fold 1 does not (-0.7 and
 +0.8).
 
-Per class at the last epoch: to be checked, mainly clapping (baseline 59.6%).
+Per class, last epoch, both folds and seeds together (592 predictions):
+
+| | Baseline | Aspect 1.5 |
+|---|---|---|
+| All | 91.0% | 91.4% |
+| Hand clapping | 59.6% | 59.6% |
+| Right hand wave | 98.1% | 98.1% |
+| Left hand wave | 96.3% | 98.1% |
+| Arm rotations (4 classes) | 100% | 99.5% |
+| Arm roll | 96.3% | 100% |
+| Air drums | 92.6% | 87.0% |
+| Air guitar | 75.9% | 83.3% |
+| Other gestures | 81.5% | 79.6% |
+
+* **Clapping does not move**, in either fold (80.8% in fold 1 and 38.5% in fold 2, both as before).
+  It was the class this was meant for. So a different width to height ratio, at least up to 1.5x,
+  is not what makes the claps of new people hard. It does not rule out other differences in shape,
+  such as where the hands are or how the arms are held.
+* The gain is in air guitar, mostly in fold 2 (60.7% to 71.4%), and air drums lose about as much.
+  The differences are 3-4 predictions per class, within what two seeds give.
+* Ensemble of the two seeds: 93.7% in fold 1 (baseline 96.5%) and 91.5% in fold 2 (90.2%).
+
+Next: augmentation has now been tried as stronger (12), mirrored (15) and stretched (16), and the
+last two go opposite ways on the two folds. Two folds, six people, are too few to judge such changes.
+Run the six missing folds of `cv8.json` with the present settings before trying anything else.
