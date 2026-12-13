@@ -2368,3 +2368,6 @@ Next: the larger cause from diagnostics 6, new people clapping in shapes the net
 The augmentation zooms both axes together, so it never makes a gesture wider or flatter. A
 separate zoom per axis would. Stronger augmentation as a whole did not help (stage 12), so only
 the aspect ratio should change, with everything else as it is.
+
+(Stage 16, the aspect ratio as augmentation, is on branch `feat/aspect-aug`; not adopted. The mean
+gain is +0.4 recordings, up on fold 2 and down on fold 1, and clapping stays at 59.6%.)
