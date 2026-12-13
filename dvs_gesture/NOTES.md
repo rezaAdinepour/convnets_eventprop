@@ -2393,3 +2393,23 @@ Runs: 512 hidden neurons, 100 epochs, lr 0.012, folds 1 and 2, seeds 1 and 2, ag
 
 Accepted if the mean paired gain of the last-20-epoch validation is at least +2 recordings. Clapping
 (59.6% at the last epoch) is the class it is meant for and is looked at either way.
+
+### Result: not adopted
+
+All four runs finished 100 epochs without errors; the settings differ from the baselines only in
+`aug_aspect`. Validation, mean of the last 20 epochs:
+
+| | Baseline | Aspect 1.5 | Gain (recordings) |
+|---|---|---|---|
+| Fold 1, seed 1 | 93.8% | 92.7% | -1.70 |
+| Fold 1, seed 2 | 92.8% | 91.5% | -1.90 |
+| Fold 2, seed 1 | 89.1% | 90.9% | +2.80 |
+| Fold 2, seed 2 | 88.9% | 90.5% | +2.45 |
+
+The mean gain is +0.4, below the +2 of the rule. The sign is the same for both seeds of a fold and
+opposite between the folds: it helps subjects 1-3 and hurts subjects 21-23. With two folds this
+cannot be told from chance in the choice of people. Training accuracy is 1.3-1.7 points lower in all
+four runs. Fold 2 still rises from epochs 60-79 to 80-99 (+2.4 and +2.6), fold 1 does not (-0.7 and
++0.8).
+
+Per class at the last epoch: to be checked, mainly clapping (baseline 59.6%).
