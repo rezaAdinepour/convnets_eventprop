@@ -2412,12 +2412,12 @@ as weak for everybody as in folds 1 and 2. No training, no test data.
 
 | Class | Accuracy | Share of all errors | Mostly called |
 |---|---|---|---|
-| Hand clapping | 66.0% | 24% | spread over nine classes |
+| Hand clapping | 66.0% | 24% | spread over eight classes |
 | Other gestures | 68.4% | 22% | hand clapping |
 | Air guitar | 73.5% | 19% | air drums, other |
 | Air drums | 79.6% | 14% | arm roll |
 | Arm roll | 89.8% | 7% | air drums, air guitar |
-| Six waves and arm rotations | 92.9-99.0% | 14% | |
+| Six waves and arm rotations | 92.9-99.0% | 13% | |
 
 * **Clapping is weak for many people, not only in folds 1 and 2**: 66.0% over all subjects. But
   `other` and guitar are nearly as weak, which folds 1 and 2 hid.
@@ -2438,7 +2438,7 @@ as weak for everybody as in folds 1 and 2. No training, no test data.
 
 ### Is it the learning rule or the data?
 
-The surrogate-gradient network of Arfa et al. was trained in October on the same split as fold 1
+The surrogate-gradient network of Arfa et al. was trained on 9-11 November on the same split as fold 1
 (`reference_reproduction_xi6X6bZp`, seed 42, stopped after 56 of 200 epochs). Mean of its last 20
 epochs: **93.6%** on subjects 21-23, training 97.7%. EventProp has 93.8% and 92.8% (seeds 1 and 2) on the
 same subjects.
