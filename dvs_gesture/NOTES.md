@@ -2405,3 +2405,48 @@ One seed per fold, so single folds are uncertain by a point or so.
 
 Next: which classes and subjects make the errors (`cv_summary.py`), in particular whether clapping is
 as weak for everybody as in folds 1 and 2. No training, no test data.
+
+### Where the errors are (`cv_summary.py`, last epoch, `Experiments/cv_summary/`)
+
+1077 recordings, each predicted by a network that has not seen the subject: 87.2% right, 138 errors.
+
+| Class | Accuracy | Share of all errors | Mostly called |
+|---|---|---|---|
+| Hand clapping | 66.0% | 24% | spread over nine classes |
+| Other gestures | 68.4% | 22% | hand clapping |
+| Air guitar | 73.5% | 19% | air drums, other |
+| Air drums | 79.6% | 14% | arm roll |
+| Arm roll | 89.8% | 7% | air drums, air guitar |
+| Six waves and arm rotations | 92.9-99.0% | 14% | |
+
+* **Clapping is weak for many people, not only in folds 1 and 2**: 66.0% over all subjects. But
+  `other` and guitar are nearly as weak, which folds 1 and 2 hid.
+* **The errors are whole gestures of single people.** 22 of the 253 subject-gesture pairs are below
+  50%, and they hold 81 of the 138 errors (59%). Most other pairs are at 100%. A person does a
+  gesture the same way in every recording, so the network gets all of it or misses most of it.
+  The useful sample size is therefore about 20 examples of style per class, not 80 recordings.
+* Clapping: subjects 3, 14 (0%), 9, 19 (20%), 4 (25%) and 1 (40%) make 22 of the 33 errors.
+* Guitar: 0% for subjects 2, 17, 10 and 11, 20% for 6. The first two play mirrored (diagnostics
+  4) and make 10 of the 26 errors; 10, 11 and 6 do not, so mirroring would not help them. Subjects 6
+  and 11 show the second arm very little (2.0% and 4.2% of the spikes), but so do 18, 20 and 23, who
+  are at 100%.
+* `other` is a free gesture; 0% for subjects 10, 18 and 20. If the form is new, there may be nothing
+  in the training data to learn it from.
+* Natural light is the weakest, 82.4% against 88.3% for the same subjects in other light; lab
+  light 91.4% against 87.8%. Five lights were compared and the recordings of a subject are not
+  independent, so this is a hint only.
+
+### Is it the learning rule or the data?
+
+The surrogate-gradient network of Arfa et al. was trained in October on the same split as fold 1
+(`reference_reproduction_xi6X6bZp`, seed 42, stopped after 56 of 200 epochs). Mean of its last 20
+epochs: **93.6%** on subjects 21-23, training 97.7%. EventProp has 93.8% and 92.8% (seeds 1 and 2) on the
+same subjects.
+
+* So on this fold the learning rule makes no visible difference on new people.
+* It is not a clean comparison: theirs is smaller (16/16/8, 256 hidden), sees the whole recording
+  as 1 ms frames, has no augmentation and one seed. And fold 1 is the easiest fold, where there is
+  little room for a difference.
+
+Next: the same comparison on the hard folds (4-6 and 10-12), with our input and our layer sizes. If
+surrogate gradients fail on the same people, the limit is the 20 training subjects, not EventProp.
