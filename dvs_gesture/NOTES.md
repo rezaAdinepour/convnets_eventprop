@@ -2450,3 +2450,34 @@ same subjects.
 
 Next: the same comparison on the hard folds (4-6 and 10-12), with our input and our layer sizes. If
 surrogate gradients fail on the same people, the limit is the 20 training subjects, not EventProp.
+
+## Surrogate-gradient control (`surrogate.py`)
+
+On branch `feat/surrogate-control`. Is the accuracy on new people limited by EventProp or by having only 20
+training subjects? `surrogate.py` takes a finished EventProp run and trains the same network again with
+surrogate gradients in PyTorch. The same: fold, encoded input (its cache files), start weights, random
+draws of the augmentation, layers, neuron model and time steps (read off the generated GeNN code),
+readout, loss, Adam, lr 0.012 with warm-up and cosine, batch size, 100 epochs. Different:
+
+* the gradient: fast sigmoid with slope 9.7 (Arfa et al.), reset not differentiated (as in snnTorch);
+* no spike count regulariser and no gradient limit: both act on the adjoint of EventProp;
+* the order of the batches.
+
+The lr and the slope are not tuned for surrogate gradients.
+
+It needs PyTorch, so it runs in the environment of the Arfa reproduction
+(`Experiments/reference_env_1HOjb99A/venv`), not in `.venv`. The weights are saved as mlGeNN saves them, so
+`ensemble.py` and `cv_summary.py` work on these runs.
+
+1. `--check`, no training: the final EventProp weights must give the logged validation accuracy in
+   PyTorch, and the hand-written backward pass must agree with autograd.
+2. Two epochs on one fold: time and memory.
+3. Full runs on subjects 21-23 (control), 4-6 and 10-12 (the two hardest folds), seed 1.
+
+Rule, set before the runs (last-20-epoch validation; EventProp has 93.8%, 79.9% and 78.3%):
+
+* The control has to come within 3 points of 93.8%, otherwise the settings do not suit surrogate
+  gradients and the hard folds say nothing.
+* At least 3 points better on both hard folds: EventProp loses something; look for what.
+* Within 3 points on both: no sign that the learning rule is the limit.
+* Anything else: unclear, run seed 2.

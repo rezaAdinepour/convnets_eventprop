@@ -150,6 +150,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `data.py` | Dataset, encoding, cache, augmentation |
 | `plots.py` | Figures and summary |
 | `evaluate.py`, `ensemble.py` | Accuracy of one run or an ensemble |
+| `surrogate.py` | Control: the network of an EventProp run trained with surrogate gradients (PyTorch, own environment) |
 | `conv1_similarity.py` | Our conv1 filters against those of Arfa et al. |
 | `gradient_check.py` | EventProp gradients against finite differences, with and without adjoint clipping |
 | `input_stats.py` | Diagnostic: the encoded input of a few classes (spike rate, ON/OFF, where, rhythm) |
