@@ -2639,3 +2639,56 @@ Reading, set before the runs, against 88.6% with fixed conv layers (train loss 0
 
 The regulariser was switched off before in all layers at once, from random weights (16/16/8, fold 1): -9.7
 and +3.7 recordings on two seeds. That test could not tell whether it harms a good solution.
+
+#### Result: it does not keep them
+
+Runs `20261214_165630_sginit_04-06_seed1` and `20261214_195017_sginit_noconvreg_04-06_seed1`. Settings differ
+only as planned. Mean of the last 20 epochs:
+
+| Conv1-3, from the surrogate weights | Validation | Train (augmented) | Train loss |
+|---|---|---|---|
+| fixed (`sgconv`) | 88.6% | 97.7% | 0.099 |
+| trained (`sginit`) | 83.9% | 89.2% | 0.364 |
+| trained, no regulariser on conv (`noconvreg`) | 72.6% | 76.7% | 0.737 |
+| (from random weights, `cv_04-06`) | 79.9% | 86.9% | 0.449 |
+
+By the rule `sginit` is in between, near the lower limit, and `noconvreg` is below it. The curves show two
+different failures:
+
+| Epoch | 2 | 5 | 10 | 15 | 20 | 30 | 60 | 99 |
+|---|---|---|---|---|---|---|---|---|
+| Train, fixed | 73.8% | 87.1% | 92.3% | 93.5% | 95.2% | 95.2% | 96.6% | 97.7% |
+| Train, `sginit` | 49.7% | 65.3% | 75.0% | 77.5% | 79.2% | 83.4% | 88.3% | 88.1% |
+| Train, `noconvreg` | 72.4% | 85.8% | 91.0% | 92.1% | 74.3% | 65.1% | 70.6% | 77.8% |
+| conv1 / conv2 / conv3 spikes, `sginit` | 32/38/35 | 35/41/53 | 37/54/66 | 34/54/70 | 38/59/71 | 34/57/93 | 37/60/76 | 37/60/77 |
+| conv1 / conv2 / conv3 spikes, `noconvreg` | 9/6/20 | 9/6/20 | 11/8/26 | 13/13/37 | 17/38/271 | 13/4/296 | 30/3/453 | 38/5/676 |
+
+(Rates on validation, per neuron; the surrogate weights start at 13/14/73.)
+
+* The regulariser does the early damage. Until epoch 15 the two runs differ only by it: with it the conv1
+  and conv2 rates more than double within three epochs and training is 16 points worse at epoch 10
+  (75.0% vs 91.0%). The network ends at the rates of EventProp's own solution (37/60/77 vs 37/55/78).
+* Without it the conv layers hardly move for 15 epochs (correlation with the start weights 1.00) and the run
+  follows the one with fixed conv layers. Then conv3 runs away: 36 to 379 spikes per neuron on train from
+  epoch 15 to 21, single neurons fire in nearly every time step (3989 of 3999), and training falls from 92%
+  to 54%. It never recovers. So the loss gradient alone is not safe either, and the regulariser is also what
+  prevents this.
+* In neither run does training the conv layers beat leaving them fixed, at any stage.
+* Not explained yet: why the conv updates of `noconvreg` are 5-10x smaller than usual in epochs 1-8 (0.005-
+  0.015 per epoch, against 0.04-0.07 with surrogate gradients) and grow 20x until epoch 20. Adam divides by a
+  running rms of the gradient with a memory of 1000 steps, 17 epochs here, so a few very large gradients in
+  epoch 0, when hidden and output are still random, would give this pattern. A guess; the gradients were
+  not logged.
+* One fold and one seed.
+
+### Only an upper limit on the conv rates (`configs/conv_reg_upper.json`)
+
+The two failures have opposite signs: the regulariser pulls quiet neurons up to 100 spikes, and without it
+the rates run away. `SpikeCount` takes separate strengths below and above the target, so conv1-3 keep only the
+part above it (`--reg-strength-conv 0 5e-9`). The hidden layer is unchanged.
+
+* `sginit_regup_04-06_seed1`: from the surrogate conv weights, against 88.6% fixed and 83.9% with the full
+  regulariser. At 87% or more, the upward pull was the damage. At 83% or less, the loss gradient itself loses
+  the features, also without a runaway. First check that the conv3 rate stays bounded.
+* `regup_04-06_seed1`: from random weights, the real use, against `cv_04-06` (79.9%). At 82% or more it is a
+  candidate and is repeated on other folds and seeds before anything is adopted.

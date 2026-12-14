@@ -140,6 +140,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `arfa_conv.json` | Diagnostic: conv layers started from the surrogate-gradient kernels of Arfa et al. (`--arfa-scale`), frozen or trained |
 | `layers.json` | Diagnostic: conv layers fixed at the weights of a surrogate-gradient run (`--init-run`), hidden and output trained by EventProp |
 | `conv_from_sg.json` | Diagnostic: conv layers started from the same surrogate-gradient weights and trained by EventProp, with and without the spike regulariser on them (`--reg-strength-conv`) |
+| `conv_reg_upper.json` | The spike regulariser on conv1-3 only limits rates above the target (`--reg-strength-conv 0 5e-9`), from surrogate-gradient and from random weights |
 | `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |
 
 ## Files
