@@ -19,6 +19,9 @@ follows the time steps of GeNN. What differs:
 one (it should agree within a recording or two), and compares the hand-written backward pass
 with PyTorch's autograd.
 
+--keep-conv fixes conv1-3 at the final EventProp weights and trains only hidden and output. The
+other way round, conv layers from here and the rest by EventProp, is configs/layers.json.
+
 The run folders have the layout of train.py: plots.py and ensemble.py work on them, in the
 environment of train.py.
 """
@@ -51,6 +54,7 @@ LAST_TRAINING_SUBJECT = 23
 
 LAYERS = ("conv1", "conv2", "conv3", "hidden", "output")
 SPIKING = LAYERS[:-1]
+CONV = LAYERS[:3]
 METRICS = ["epoch", "train_correct", "train_total", "train_loss", "val_correct", "val_total",
            "seconds", "lr"]
 ACTIVITY = ["epoch", "split", "layer", "mean_per_neuron", "max_per_neuron", "silent_fraction",
@@ -149,13 +153,13 @@ class Network:
                                    dtype=torch.float32, device=device)
         self.weights = {}
 
-    def load(self, checkpoints, epoch):
-        for name, shape in self.shapes.items():
-            w = np.load(checkpoints / f"{epoch}-{name}-weight.npy").reshape(shape)
+    def load(self, checkpoints, epoch, layers=LAYERS, trainable=True):
+        for name in layers:
+            w = np.load(checkpoints / f"{epoch}-{name}-weight.npy").reshape(self.shapes[name])
             if name != "output":
                 w = np.transpose(w, (3, 2, 0, 1))
             w = torch.tensor(np.ascontiguousarray(w), dtype=torch.float32, device=self.device)
-            self.weights[name] = w.requires_grad_()
+            self.weights[name] = w.requires_grad_(trainable)
 
     def save(self, checkpoints, epoch):
         for name, w in self.weights.items():
@@ -363,6 +367,8 @@ def train(run_dir, args, device):
         raise SystemExit("--warmup-epochs must be below --epochs")
     lr = args.lr or config["lr"]
     name = f"sg_{min(subjects):02d}-{max(subjects):02d}_seed{config['seed']}"
+    if args.keep_conv:
+        name += "_epconv"
     if args.tag:
         name += f"_{args.tag}"
     out = args.results.resolve() / f"dvs_gesture_{datetime.now():%Y%m%d_%H%M%S}_{name}"
@@ -375,7 +381,7 @@ def train(run_dir, args, device):
     changed = dict(run=name, epochs=epochs, warmup_epochs=warmup, lr=lr,
                    training="surrogate gradient", surrogate_slope=args.slope,
                    eventprop_run=str(run_dir), reg_strength=[0.0, 0.0], grad_limit=None,
-                   torch=torch.__version__)
+                   keep_conv=args.keep_conv, torch=torch.__version__)
     (out / "run_config.json").write_text(json.dumps({**config, **changed}, indent=2))
 
     def say(text):
@@ -388,8 +394,13 @@ def train(run_dir, args, device):
         f"{', '.join(map(str, subjects))}), {epochs} epochs, lr {lr}, slope {args.slope}")
     network = Network(config, args.slope, device)
     network.load(run_dir / "checkpoints", "initial")
+    if args.keep_conv:
+        last = int(rows[-1]["epoch"])
+        network.load(run_dir / "checkpoints", last, CONV, trainable=False)
+        say(f"conv1-3: weights of the EventProp run at epoch {last}, not trained")
     network.save(checkpoints, "initial")
-    optimiser = torch.optim.Adam(network.weights.values(), lr=lr)
+    trained = [w for w in network.weights.values() if w.requires_grad]
+    optimiser = torch.optim.Adam(trained, lr=lr)
     augment_rng = np.random.default_rng(config["seed"])
     order_rng = np.random.default_rng((config["seed"], 3))
     size = config["batch_size"]
@@ -418,7 +429,7 @@ def train(run_dir, args, device):
                 correct += int((readout.argmax(1) == y).sum())
                 for n in SPIKING:
                     counts[n].append(spikes[n])
-            if not all(torch.isfinite(w.grad).all() for w in network.weights.values()):
+            if not all(torch.isfinite(w.grad).all() for w in trained):
                 raise FloatingPointError(f"Gradient is not finite in epoch {epoch}")
             optimiser.step()
             losses.append(batch_loss)
@@ -462,6 +473,8 @@ def main():
     parser.add_argument("--slope", type=float, default=SLOPE, help="of the fast sigmoid")
     parser.add_argument("--split", type=int, default=1,
                         help="compute each batch in this many parts, if the GPU memory is short")
+    parser.add_argument("--keep-conv", action="store_true",
+                        help="fix conv1-3 at the final EventProp weights, train hidden and output")
     parser.add_argument("--tag", help="added to the run name")
     parser.add_argument("--results", type=Path, default=RESULTS_DIR)
     args = parser.parse_args()

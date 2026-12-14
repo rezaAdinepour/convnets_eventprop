@@ -145,6 +145,15 @@ def load_arfa_conv(network, scale):
         connection.connectivity.weight = (w * scale).ravel()
 
 
+def load_weights(network, checkpoints, epoch, layers):
+    """Start the input weights of some layers from a checkpoint of another run."""
+    for connection in network.connections:
+        if connection.name not in layers:
+            continue
+        w = np.load(checkpoints / f"{epoch}-{connection.name}-weight.npy")
+        connection.connectivity.weight = w.astype(np.float32).ravel()
+
+
 def delay_connections(network):
     return [c for c in network.connections if c.max_delay_steps is not None]
 

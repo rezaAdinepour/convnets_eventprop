@@ -2562,3 +2562,29 @@ Same three folds, last epoch, 396 recordings (`Experiments/cv_summary_sg/`):
   to 89.1%, subject 11 from 87.9% to 97.0%.
 * What is left: `other` is a third of the errors (a free gesture), and subject 12 does not improve (77.3%).
 * One seed and 9 of 23 subjects.
+
+### Which layers does EventProp train badly? (`configs/layers.json`, `surrogate.py --keep-conv`)
+
+Conv1-3 are fixed at the final weights of one method, hidden and output start random and are trained by the
+other. Subjects 4-6, where the two methods differ most, seed 1, 100 epochs, otherwise as before:
+
+| Validation, last 20 epochs | Hidden and output by EventProp | Hidden and output by surrogate |
+|---|---|---|
+| Conv by EventProp | 79.9% (whole network) | `sg_04-06_seed1_epconv` |
+| Conv by surrogate | `sgconv_04-06_seed1` | 93.1% (whole network) |
+
+Reading, set before the runs (the gap is 13 points, seeds of one fold differ by about 1):
+
+* `sgconv` at 90% or more: EventProp trains hidden and output well, its conv layers are the problem.
+  At 83% or less: good conv features do not help it, the problem is above them.
+* `epconv` at 90% or more: the conv features of EventProp are good enough, the problem is above them.
+  At 83% or less: its conv features are the problem.
+* In between: both parts matter.
+
+This repeats the test with the kernels of Arfa et al. (stage 9) without its weak point: there the kernels
+came from other neurons and another input, here the network is the same. That test pointed to hidden and
+output. In the whole-network runs all layers learn together; here the conv layers are fixed from the
+start, so a small difference between the two would not mean much.
+
+Check in the smoke runs: the conv rates on validation must be those of the run the weights come from, in
+every epoch (`sgconv` 12.9 / 14.3 / about 75 spikes per neuron, `epconv` 37.2 / 55.5 / 76.4).

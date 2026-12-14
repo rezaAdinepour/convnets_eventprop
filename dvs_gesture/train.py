@@ -11,7 +11,7 @@ from ml_genn.callbacks import (Callback, Checkpoint, OptimiserParamSchedule, Spi
 from ml_genn.serialisers import Numpy
 from ml_genn.utils.data import calc_max_spikes
 
-from data import (BETA, COUNT_LEVELS, ENCODINGS, TAU_ACCUMULATOR_MS, TAU_THETA_MS,
+from data import (BETA, COUNT_LEVELS, ENCODINGS, RESULTS_DIR, TAU_ACCUMULATOR_MS, TAU_THETA_MS,
                   VALIDATION_SUBJECTS, augment_spikes, augmentation_growth, blend_spikes,
                   count_level_spikes, crop_window, max_window_spikes, peak_window_spikes,
                   random_windows, encode_recordings, input_channels, load_dataset,
@@ -21,7 +21,7 @@ from model import (BATCH_SIZE, CHANNELS, DELAY_LEARNING_RATE, GRAD_LIMIT, HIDDEN
                    LAYER_NAMES, DOWNSAMPLING, LEARNING_RATE, MAX_DELAY_MS, MAX_SPIKES,
                    REG_STRENGTH, REG_TARGET, SEED, SPIKING_WEIGHT_SD, SYNAPSES, READOUTS,
                    TAU_MEM_MS, TAU_SYN_MS, ADAPT_TAU_MS, build_network, compile_for_training,
-                   delay_connections, load_arfa_conv)
+                   delay_connections, load_arfa_conv, load_weights)
 
 LR_SCHEDULES = ("constant", "cosine", "plateau")
 PLATEAU_MONITORS = ("validation", "train_loss")
@@ -356,6 +356,11 @@ def main():
                         help="arfa: conv kernels of Arfa et al. (16/16/8)")
     parser.add_argument("--arfa-scale", type=float, default=1.0,
                         help="factor on the Arfa et al. kernels (their rms is about 0.2)")
+    parser.add_argument("--init-run", type=Path, default=None,
+                        help="start --init-layers from the last weights of this run (a folder, or "
+                             "its name in the results folder)")
+    parser.add_argument("--init-layers", nargs="+", default=["conv1", "conv2", "conv3"],
+                        choices=("conv1", "conv2", "conv3", "hidden", "output"))
     parser.add_argument("--tau-layers", nargs="*", choices=("conv1", "conv2", "conv3", "hidden"),
                         default=[], help="layers with their own tau_mem per neuron")
     parser.add_argument("--tau-init", type=float, nargs=2, default=None, metavar=("LOW", "HIGH"),
@@ -398,6 +403,18 @@ def main():
         parser.error("--conv-init arfa needs --channels 16 16 8, pooling and 2 input channels")
     if args.arfa_scale <= 0:
         parser.error("--arfa-scale must be > 0")
+    if args.init_run is not None:
+        if args.conv_init != "random":
+            parser.error("give --init-run or --conv-init, not both")
+        # a name is looked up in the results folder; absolute paths stay as they are
+        args.init_run = (RESULTS_DIR / args.init_run).resolve()
+        other = json.loads((args.init_run / "run_config.json").read_text())
+        for name in ("channels", "hidden_size", "val_subjects"):
+            if list(np.atleast_1d(other[name])) != list(np.atleast_1d(getattr(args, name))):
+                parser.error(f"--init-run has another {name}: {other[name]}")
+        if other["train_all"] or args.train_all:
+            parser.error("--init-run needs runs with a validation split")
+        init_epoch = other["epochs"] - 1
     if args.conv_lr_factor <= 0:
         parser.error("--conv-lr-factor must be > 0 (use --freeze for 0)")
     if (args.output_lr_factor <= 0 or min(args.channels) < 1 or args.count_levels < 1
@@ -501,6 +518,9 @@ def main():
         print(f"Conv lr: {args.conv_lr_factor} x {args.lr}")
     if args.conv_init == "arfa":
         print(f"Conv start: kernels of Arfa et al. x {args.arfa_scale}")
+    if args.init_run is not None:
+        print(f"Start weights of {', '.join(args.init_layers)}: {args.init_run.name}, "
+              f"epoch {init_epoch}")
     if args.lr_schedule == "plateau":
         print(f"LR: {args.lr}, x{args.plateau_drop} whenever the 5-epoch mean of "
               f"{args.plateau_monitor.replace('_', ' ')} has not improved for "
@@ -532,6 +552,7 @@ def main():
         delay_lr=args.delay_lr, lr=args.lr, output_lr_factor=args.output_lr_factor,
         conv_lr_factor=args.conv_lr_factor, conv_init=args.conv_init,
         arfa_scale=args.arfa_scale,
+        init_run=str(args.init_run) if args.init_run else None, init_layers=args.init_layers,
         channels=args.channels, lr_schedule=args.lr_schedule,
         warmup_epochs=args.warmup_epochs, plateau_monitor=args.plateau_monitor,
         plateau_patience=args.plateau_patience, plateau_drop=args.plateau_drop,
@@ -560,6 +581,8 @@ def main():
                             args.hidden_size, args.readout_start_ms)
     if args.conv_init == "arfa":
         load_arfa_conv(network, args.arfa_scale)
+    if args.init_run is not None:
+        load_weights(network, args.init_run / "checkpoints", init_epoch, args.init_layers)
     print("Layers: " + ", ".join(f"{p.name} {p.shape}" for p in network.populations))
     print("Connections: " + ", ".join(c.name for c in network.connections))
     input_pop, output_pop = network.populations[0], network.populations[-1]

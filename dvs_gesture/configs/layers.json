@@ -1,0 +1,10 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "freeze": ["conv1", "conv2", "conv3"],
+  "init_layers": ["conv1", "conv2", "conv3"],
+  "runs": {
+    "sgconv_04-06_seed1": {"val_subjects": [4, 5, 6],
+                           "init_run": "dvs_gesture_20261214_111449_sg_04-06_seed1"}
+  }
+}
