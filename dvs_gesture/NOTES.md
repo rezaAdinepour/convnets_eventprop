@@ -1682,6 +1682,8 @@ Results (`20261205_214728_arfa_conv_frozen_seed1`, `_224339_random_conv_frozen_s
 * Trained from their kernels, the network ends where ours does: 89.1%, between `b16_seed1`
   (87.2%) and `full` (90.7%), with the same conv activity as `full` (40/47/78 vs 42/52/78).
   EventProp moves the conv layers back to its own solution.
+* (The next point was superseded on 14 Dec by the layer test in our own network, see "Result: mainly the conv
+  layers".)
 * So the conv features are not what keeps us below about 95%. With the conv layers of a 95%
   surrogate-gradient model, hidden and output trained by EventProp reach only 88.5% and 80%
   train. The limit is in how hidden and output are trained, or in what differs from their model
@@ -2588,3 +2590,52 @@ start, so a small difference between the two would not mean much.
 
 Check in the smoke runs: the conv rates on validation must be those of the run the weights come from, in
 every epoch (`sgconv` 12.9 / 14.3 / about 75 spikes per neuron, `epconv` 37.2 / 55.5 / 76.4).
+
+#### Result: mainly the conv layers
+
+Runs `20261214_143008_sg_04-06_seed1_epconv` and `20261214_152743_sgconv_04-06_seed1`. The fixed conv
+weights are byte-identical to those of the run they come from, and the other settings are those of
+`cv_04-06`. Mean of the last 20 epochs:
+
+| Conv1-3 | Hidden and output | Validation | Train (augmented) | Train loss |
+|---|---|---|---|---|
+| EventProp | EventProp | 79.9% | 86.9% | 0.449 |
+| EventProp, fixed | surrogate | 82.3% | 93.6% | 0.213 |
+| surrogate, fixed | EventProp | 88.6% | 97.7% | 0.099 |
+| surrogate | surrogate | 93.1% | 98.3% | 0.052 |
+
+* `epconv` (82.3%) is below 83%: the conv features EventProp learns are the problem. Surrogate gradients on
+  top of them gain only 2.4 points.
+* `sgconv` (88.6%) is in between: with good conv features EventProp gains 8.7 points, but it stays 4.5
+  points below surrogate-trained hidden and output. So there is a smaller second problem above the conv.
+* Of the 13.2 points, the conv layers account for 8.7-10.8 and hidden and output for 2.4-4.5, depending on
+  the order: about three quarters against one quarter.
+* Given good conv features, EventProp fits the training set almost as well as surrogate gradients do (97.7%).
+  Its underfitting comes from its conv layers.
+* This corrects the conclusion from the kernels of Arfa et al. (stage 9), that the conv layers are not the
+  limit. Those kernels were trained for other dynamics, the caveat noted there.
+* EventProp does move its conv weights. From epoch 0 to 99 the conv1 weights change by 1.84 times their
+  starting rms (surrogate 0.93) and their rms doubles from 0.93 to 2.06 (surrogate 1.39).
+* One fold and one seed.
+
+### Does EventProp keep good conv features? (`configs/conv_from_sg.json`)
+
+EventProp either cannot find good conv features or pushes the weights away from them. Same as
+`sgconv_04-06_seed1` (conv1-3 start from the surrogate-trained weights, hidden and output random), but the
+conv layers are trained too. The only difference from `sgconv` is the updates of the conv weights:
+
+* `sginit_04-06_seed1`: everything else unchanged.
+* `sginit_noconvreg_04-06_seed1`: in addition no spike regulariser on conv1-3 (`--reg-strength-conv 0 0`; the
+  hidden layer keeps its own). The regulariser pulls every conv neuron towards 100 spikes, while the
+  surrogate solution has 13 and 14 in conv1 and conv2.
+
+Reading, set before the runs, against 88.6% with fixed conv layers (train loss 0.099):
+
+* `sginit` at 87% or more: the updates do no harm. EventProp keeps good features but does not find them
+  from random weights.
+* `sginit` at 83% or less: the updates destroy good features. Then, if `noconvreg` is at 87% or more, the
+  regulariser does it; if it is also at 83% or less, the loss gradient itself does.
+* In between: partial. The train loss and the conv rates over the epochs then say more than the accuracy.
+
+The regulariser was switched off before in all layers at once, from random weights (16/16/8, fold 1): -9.7
+and +3.7 recordings on two seeds. That test could not tell whether it harms a good solution.

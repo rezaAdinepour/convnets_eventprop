@@ -139,6 +139,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `conv_lr.json` | `best.json` with another learning rate (x0.1 to x3) for the conv weights only |
 | `arfa_conv.json` | Diagnostic: conv layers started from the surrogate-gradient kernels of Arfa et al. (`--arfa-scale`), frozen or trained |
 | `layers.json` | Diagnostic: conv layers fixed at the weights of a surrogate-gradient run (`--init-run`), hidden and output trained by EventProp |
+| `conv_from_sg.json` | Diagnostic: conv layers started from the same surrogate-gradient weights and trained by EventProp, with and without the spike regulariser on them (`--reg-strength-conv`) |
 | `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |
 
 ## Files

@@ -163,14 +163,17 @@ def compile_for_training(network, example_timesteps, grad_limit=GRAD_LIMIT,
                          delay_learning_rate=DELAY_LEARNING_RATE,
                          learning_rate=LEARNING_RATE, output_lr_factor=1.0,
                          batch_size=BATCH_SIZE, max_spikes=MAX_SPIKES, tau_pops=(), tau_lr=0.0,
-                         conv_reg_target=None, frozen=(), conv_lr_factor=1.0):
+                         conv_reg_target=None, frozen=(), conv_lr_factor=1.0,
+                         conv_reg_strength=None):
     regularisers = {"all_hidden_populations": SpikeCount(strength=reg_strength,
                                                          target=reg_target)}
-    # conv layers can get their own spike target
-    if conv_reg_target is not None:
+    # conv layers can get their own spike target and strength
+    if conv_reg_target is not None or conv_reg_strength is not None:
+        target = reg_target if conv_reg_target is None else conv_reg_target
+        strength = reg_strength if conv_reg_strength is None else conv_reg_strength
         for pop in network.populations:
             if pop.name.startswith("conv"):
-                regularisers[pop] = SpikeCount(strength=reg_strength, target=conv_reg_target)
+                regularisers[pop] = SpikeCount(strength=strength, target=target)
     compiler = EventPropCompiler(
         example_timesteps=example_timesteps,
         losses=SparseCategoricalCrossentropy(record_key="loss"),

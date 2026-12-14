@@ -293,6 +293,9 @@ def main():
                         help="own target for conv1-conv3 (default: --reg-target)")
     parser.add_argument("--reg-strength", type=float, nargs=2, default=REG_STRENGTH,
                         metavar=("BELOW", "ABOVE"))
+    parser.add_argument("--reg-strength-conv", type=float, nargs=2, default=None,
+                        metavar=("BELOW", "ABOVE"),
+                        help="own strength for conv1-conv3 (default: --reg-strength)")
     length = parser.add_mutually_exclusive_group()
     length.add_argument("--trial-ms", type=int, default=None,
                         help="compress each recording to this length")
@@ -379,6 +382,8 @@ def main():
         parser.error("--run needs --config")
     args = parser.parse_args()
     args.reg_strength = tuple(args.reg_strength)
+    if args.reg_strength_conv is not None:
+        args.reg_strength_conv = tuple(args.reg_strength_conv)
     if args.seed == 0:
         parser.error("--seed 0 makes GeNN pick a random seed")
     if args.delay_layers and not 0 < args.init_delay_ms <= args.max_delay_ms:
@@ -546,6 +551,7 @@ def main():
         grad_limit=args.grad_limit, reg_target=args.reg_target,
         reg_target_conv=args.reg_target_conv,
         reg_strength=args.reg_strength, seed=args.seed, train_all=args.train_all,
+        reg_strength_conv=args.reg_strength_conv,
         val_subjects=args.val_subjects,
         lambda_epochs=args.lambda_epochs, delay_layers=args.delay_layers,
         max_delay_ms=args.max_delay_ms, init_delay_ms=args.init_delay_ms,
@@ -597,7 +603,8 @@ def main():
                                     args.delay_lr, args.lr, args.output_lr_factor,
                                     args.batch_size, args.max_spikes, tau_pops, args.tau_lr,
                                     args.reg_target_conv, frozen=args.freeze,
-                                    conv_lr_factor=args.conv_lr_factor)
+                                    conv_lr_factor=args.conv_lr_factor,
+                                    conv_reg_strength=args.reg_strength_conv)
 
     metrics_log = CSVLog("metrics.csv", ["epoch", "train_correct", "train_total", "train_loss",
                                          "val_correct", "val_total", "seconds", "lr"])
