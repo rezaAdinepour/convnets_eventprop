@@ -2481,3 +2481,20 @@ Rule, set before the runs (last-20-epoch validation; EventProp has 93.8%, 79.9% 
 * At least 3 points better on both hard folds: EventProp loses something; look for what.
 * Within 3 points on both: no sign that the learning rule is the limit.
 * Anything else: unclear, run seed 2.
+
+Steps 1 and 2 passed (14 Dec):
+
+| Final EventProp weights | PyTorch | Logged by mlGeNN |
+|---|---|---|
+| Subjects 21-23 | 93.7% | 94.4% |
+| Subjects 4-6 | 79.9% | 80.5% |
+| Subjects 10-12 | 78.8% | 78.8% |
+
+* At most one recording apart. Spikes per neuron agree to 0.1 in conv1, conv2 and hidden.
+* conv3 has 1.7-2.4% fewer spikes in PyTorch. conv2 is 15x15 and is pooled 2x2, so its last row and
+  column are left over. GeNN's Toeplitz version of `AvgPoolConv2D` still adds them to the last row and
+  column of conv3 (7x7); mlGeNN's sparse version and PyTorch leave them out. The pooling after conv3
+  drops exactly that row and column, so it does not reach the hidden layer or the prediction.
+* The backward pass differs from autograd by 0.3% (the surrogate is stored in half precision).
+* Smoke test on subjects 4-6, 2 epochs: validation 57.8% and 68.8%, 50 s per epoch (EventProp about
+  100 s), 7.6 GB of GPU memory. The three full runs need about 4 hours.
