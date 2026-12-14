@@ -2538,3 +2538,27 @@ Next:
 2. Find the layer: fix conv1-3 at the surrogate-trained weights and train hidden and output with
    EventProp. If that reaches the surrogate result, the conv gradients are the problem; if not, the
    hidden gradient is one as well.
+
+### Confirmed in mlGeNN
+
+The surrogate-trained weights of epoch 99, loaded into the mlGeNN network (`ensemble.py`,
+`Experiments/readouts_sg_*`): 97.9%, 93.5% and 85.9% on subjects 21-23, 4-6 and 10-12; PyTorch logged 98.6%,
+93.5% and 85.9% (one recording apart). So the same spiking network in mlGeNN can reach this accuracy;
+EventProp does not find such weights.
+
+Same three folds, last epoch, 396 recordings (`Experiments/cv_summary_sg/`):
+
+| Class | EventProp | Surrogate |
+|---|---|---|
+| All | 85.1% | 93.2% |
+| Hand clapping | 77.8% | 91.7% |
+| Air drums | 75.0% | 86.1% |
+| Air guitar | 63.9% | 88.9% |
+| Other gestures | 55.6% | 75.0% |
+| The seven others | 94.8% | 97.6% |
+
+* All four weak classes improve by 11-25 points, so they were weak mostly because of the training, not
+  because they cannot be told apart in this input. Subject 4 goes from 77.3% to 93.2%, subject 6 from 72.7%
+  to 89.1%, subject 11 from 87.9% to 97.0%.
+* What is left: `other` is a third of the errors (a free gesture), and subject 12 does not improve (77.3%).
+* One seed and 9 of 23 subjects.
