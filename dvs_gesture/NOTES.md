@@ -2673,7 +2673,8 @@ different failures:
   epoch 15 to 21, single neurons fire in nearly every time step (3989 of 3999), and training falls from 92%
   to 54%. It never recovers. So the loss gradient alone is not safe either, and the regulariser is also what
   prevents this.
-* In neither run does training the conv layers beat leaving them fixed, at any stage.
+* Training the conv layers never gives a lasting gain over leaving them fixed (`noconvreg` is only 3 points ahead
+  on train at epoch 1, and behind from epoch 2 on).
 * Not explained yet: why the conv updates of `noconvreg` are 5-10x smaller than usual in epochs 1-8 (0.005-
   0.015 per epoch, against 0.04-0.07 with surrogate gradients) and grow 20x until epoch 20. Adam divides by a
   running rms of the gradient with a memory of 1000 steps, 17 epochs here, so a few very large gradients in
