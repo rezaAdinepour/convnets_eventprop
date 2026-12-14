@@ -2448,6 +2448,9 @@ same subjects.
   as 1 ms frames, has no augmentation and one seed. And fold 1 is the easiest fold, where there is
   little room for a difference.
 
+**Superseded (14 Dec): with the same network, surrogate gradients are 4.6 points better on this fold, see
+the surrogate-gradient control below.**
+
 Next: the same comparison on the hard folds (4-6 and 10-12), with our input and our layer sizes. If
 surrogate gradients fail on the same people, the limit is the 20 training subjects, not EventProp.
 
@@ -2498,3 +2501,40 @@ Steps 1 and 2 passed (14 Dec):
 * The backward pass differs from autograd by 0.3% (the surrogate is stored in half precision).
 * Smoke test on subjects 4-6, 2 epochs: validation 57.8% and 68.8%, 50 s per epoch (EventProp about
   100 s), 7.6 GB of GPU memory. The three full runs need about 4 hours.
+
+### Result: surrogate gradients are much better, also on the hard folds
+
+Three runs, 100 epochs, seed 1 (`20261214_*_sg_*`), no errors. Mean of the last 20 epochs:
+
+| Validation subjects | EventProp | Surrogate | Difference | Train EventProp | Train surrogate |
+|---|---|---|---|---|---|
+| 21-23 | 93.8% | 98.4% | +4.6 | 85.8% | 98.3% |
+| 4-6 | 79.9% | 93.1% | +13.2 | 86.9% | 98.3% |
+| 10-12 | 78.3% | 86.5% | +8.2 | 86.8% | 98.5% |
+
+* By the rule set before the runs (at least +3 points on both hard folds), **EventProp loses
+  something**. The control is not within 3 points of 93.8% but 4.6 above it; the condition was there to
+  catch settings that do not suit surrogate gradients, and they clearly do.
+* **This corrects the section before**: the 20 training subjects are not the main limit, and the equal
+  scores on fold 1 came from comparing different networks. With the same network, input and start
+  weights the validation errors fall by 74%, 66% and 38%. Some of the difficulty is the people:
+  subjects 10-12 stay at 86.5%.
+* EventProp does not overfit, it underfits: training loss 0.45-0.48 against 0.04-0.05 at the end. Surrogate
+  gradients pass EventProp's final training accuracy within the first 20-40 epochs.
+* The networks look different. Conv1 and conv2 fire 3-5x less with surrogate gradients (13-19 against 37-78
+  spikes per neuron), the hidden layer 2-3x more and much more unevenly (5th-95th percentile 17-838
+  against 58-126, where EventProp's regulariser holds it near 100).
+* It fits the gradient check (4 Dec): EventProp's conv gradients had no stable relation to finite
+  differences and its hidden gradient was about 18x too small, since the exact gradient does not see
+  spikes that appear or disappear. The surrogate does send a gradient to neurons near threshold.
+  Not proven: the regulariser and the gradient limit also differ. Each was switched off alone before
+  without a gain (no regulariser: fold 1, 16/16/8; no limit: fold 1, 24/24/16).
+
+One seed per fold, and the validation subjects of fold 1 are easy. No test data.
+
+Next:
+1. Put the surrogate weights into mlGeNN (`ensemble.py`): an independent check of the accuracy, and the
+   classes and subjects that improve (`cv_summary.py`).
+2. Find the layer: fix conv1-3 at the surrogate-trained weights and train hidden and output with
+   EventProp. If that reaches the surrogate result, the conv gradients are the problem; if not, the
+   hidden gradient is one as well.
