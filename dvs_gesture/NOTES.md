@@ -2371,3 +2371,37 @@ the aspect ratio should change, with everything else as it is.
 
 (Stage 16, the aspect ratio as augmentation, is on branch `feat/aspect-aug`; not adopted. The mean
 gain is +0.4 recordings, up on fold 2 and down on fold 1, and clapping stays at 59.6%.)
+
+## Cross-validation over all training subjects (`configs/cv8.json`, 100 epochs, seed 1)
+
+Every choice since stage 7 was made on fold 1 (subjects 21-23) and fold 2 (1-3). The six other folds
+were now run with the same settings (512 hidden neurons, lr 0.012, 100 epochs); `cv_01-03` and
+`cv_21-23` are the existing `cosine_lr_0.012` runs with seed 1. All runs finished without errors.
+Mean of the last 20 epochs:
+
+| Validation subjects | Recordings | Validation | Training |
+|---|---|---|---|
+| 1-3 (fold 2) | 153 | 89.1% | 85.0% |
+| 4-6 | 154 | 79.9% | 86.9% |
+| 7-9 | 143 | 90.8% | 85.5% |
+| 10-12 | 99 | 78.3% | 86.8% |
+| 13-15 | 154 | 89.5% | 85.7% |
+| 16-18 | 143 | 85.0% | 85.8% |
+| 19-20 | 88 | 86.0% | 86.2% |
+| 21-23 (fold 1) | 143 | 93.8% | 85.8% |
+| **Mean of the folds** | 1077 | **86.6%** (sd 5.4) | 86.0% |
+
+* **The two folds used so far are easier than the rest.** They average 91.5%, the six others 84.9%,
+  and fold 1, on which most choices were made, is the easiest of all eight.
+* This explains most of the gap between validation (about 93% on fold 1) and test (87.8% for single
+  512 networks, trained with lr 0.006 for 200 epochs on all subjects). The mean over eight folds is
+  close to the test result; it is the better estimate of accuracy on new people.
+* The spread comes from the people: the folds range over 15 points, two seeds of one fold differ by
+  about 1. Training accuracy is the same everywhere (85-87%; it is measured with augmentation, so
+  it cannot be compared with validation directly).
+* Subjects 4-6 still gain in the last 20 epochs (+2.7 points); the other folds are nearly flat.
+
+One seed per fold, so single folds are uncertain by a point or so.
+
+Next: which classes and subjects make the errors (`cv_summary.py`), in particular whether clapping is
+as weak for everybody as in folds 1 and 2. No training, no test data.
