@@ -2780,3 +2780,27 @@ Both runs keep the conv settings of `regup` (upper limit only, target 100) and c
 Reading, against `regup_04-06_seed1` (83.5%, 128.6 of 154; surrogate 93.1%): a gain of 3 recordings or more
 (85.5% or more) is a candidate and goes to the other folds; less is no effect. Check the hidden rates: spread,
 silent neurons (a quiet neuron is no longer pulled up and may fall silent), and that no neuron runs away.
+
+#### Result: rejected, and the conv layers go quiet
+
+Runs `20261215_092044_hregup_04-06_seed1` and `20261215_094948_hregup400_04-06_seed1`; settings differ from
+`regup_04-06_seed1` only in the hidden regulariser. Mean of the last 20 epochs, rates on validation at epoch 99:
+
+| Run | Validation | Train | Train loss | conv1 / conv2 / conv3 / hidden spikes | s per epoch |
+|---|---|---|---|---|---|
+| `regup` (hidden two-sided at 100) | 83.5% | 89.0% | 0.388 | 12 / 15 / 37 / 84 | 37 |
+| `hregup` (hidden only above 100) | 74.1% | 82.5% | 0.601 | 5 / 3 / 3 / 34 | 17 |
+| `hregup400` (hidden only above 400) | 82.2% | 89.1% | 0.351 | 7 / 6 / 7 / 101 | 23 |
+
+* Both are below `regup` (-14.6 and -2.2 recordings), so neither is a candidate.
+* The hidden layer does spread out as planned: in `hregup400` its neurons fire 15-278 spikes (5th-95th
+  percentile, train), close in shape to the surrogate network, with no silent neurons and no runaway.
+* But the conv layers go quiet although their own regulariser is unchanged: conv3 falls from 37 to 3-7 spikes
+  per neuron (median 1-4), and 82-84% of conv3 neurons get no gradient at all (against 57%). The regulariser
+  drive of the hidden layer is part of the adjoint that flows back into the conv layers, so in `regup` it is
+  the lower half of the hidden regulariser that keeps conv3 active. The loss gradient alone lets it fall
+  silent.
+* So this run does not test the hidden layer alone: freeing the hidden neurons also takes away the drive that
+  keeps conv3 alive. That `hregup400` still nearly matches `regup` with an almost silent conv3 and a lower
+  training loss (0.351 vs 0.388) hints that the freer hidden layer helps, but that is not shown.
+* One fold and one seed.
