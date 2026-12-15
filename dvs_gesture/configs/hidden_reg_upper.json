@@ -1,0 +1,12 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "val_subjects": [4, 5, 6],
+  "reg_strength_conv": [0, 5e-9],
+  "reg_target_conv": 100,
+  "reg_strength": [0, 5e-9],
+  "runs": {
+    "hregup_04-06_seed1": {"reg_target": 100},
+    "hregup400_04-06_seed1": {"reg_target": 400}
+  }
+}

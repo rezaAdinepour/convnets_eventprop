@@ -2762,3 +2762,21 @@ finished, settings differ from their reference only by `reg_strength_conv`. Mean
   instead of about 100.
 * Not yet in `best.json` or the final configs; `regup_cv8.json` and `conv_reg_upper.json` set it
   themselves. Nothing was evaluated on the test set.
+
+### Upper limit only on the hidden layer too (`configs/hidden_reg_upper.json`)
+
+The hidden layer still has the two-sided regulariser, and it holds every hidden neuron at nearly the same rate:
+in `regup_04-06_seed1` (epoch 99, train) the 512 neurons fire 92-99 spikes each (sd 1.9 across neurons). The
+surrogate network, which has no regulariser, spreads them from 27 to 835 (5th-95th percentile, median 171,
+mean 270). The gradient check found EventProp's hidden gradient about 18x too small, while the regulariser
+term is added to it at full size, so the regulariser may dominate there.
+
+Both runs keep the conv settings of `regup` (upper limit only, target 100) and change only the hidden layer:
+
+* `hregup_04-06_seed1`: hidden regulariser only above 100 spikes (`--reg-strength 0 5e-9`).
+* `hregup400_04-06_seed1`: the same with the limit at 400 (`--reg-target 400`, conv stays at 100 through
+  `--reg-target-conv 100`), so most neurons are free and only a runaway is stopped.
+
+Reading, against `regup_04-06_seed1` (83.5%, 128.6 of 154; surrogate 93.1%): a gain of 3 recordings or more
+(85.5% or more) is a candidate and goes to the other folds; less is no effect. Check the hidden rates: spread,
+silent neurons (a quiet neuron is no longer pulled up and may fall silent), and that no neuron runs away.
