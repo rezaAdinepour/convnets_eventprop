@@ -1,0 +1,14 @@
+{
+  "base": "best.json",
+  "hidden_size": 512,
+  "reg_strength_conv": [0, 5e-9],
+  "runs": {
+    "regup_01-03": {"val_subjects": [1, 2, 3]},
+    "regup_07-09": {"val_subjects": [7, 8, 9]},
+    "regup_10-12": {"val_subjects": [10, 11, 12]},
+    "regup_13-15": {"val_subjects": [13, 14, 15]},
+    "regup_16-18": {"val_subjects": [16, 17, 18]},
+    "regup_19-20": {"val_subjects": [19, 20]},
+    "regup_21-23": {"val_subjects": [21, 22, 23]}
+  }
+}

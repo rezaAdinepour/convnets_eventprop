@@ -2693,3 +2693,41 @@ part above it (`--reg-strength-conv 0 5e-9`). The hidden layer is unchanged.
   the features, also without a runaway. First check that the conv3 rate stays bounded.
 * `regup_04-06_seed1`: from random weights, the real use, against `cv_04-06` (79.9%). At 82% or more it is a
   candidate and is repeated on other folds and seeds before anything is adopted.
+
+#### Result: the upward pull was most of the damage, and from random weights it helps
+
+Runs `20261214_222518_sginit_regup_04-06_seed1` and `20261214_232435_regup_04-06_seed1`; settings differ from
+their references only by `reg_strength_conv`. Mean of the last 20 epochs:
+
+| Run | Validation | Train (augmented) | Train loss | conv1 / conv2 / conv3 spikes, epoch 99 |
+|---|---|---|---|---|
+| surrogate conv, fixed (`sgconv`) | 88.6% | 97.7% | 0.099 | 13 / 14 / 73 |
+| surrogate conv, trained, upper limit only (`sginit_regup`) | 86.7% | 93.0% | 0.247 | 10 / 16 / 38 |
+| surrogate conv, trained, full regulariser (`sginit`) | 83.9% | 89.2% | 0.364 | 37 / 60 / 77 |
+| surrogate conv, trained, no conv regulariser (`noconvreg`) | 72.6% | 76.7% | 0.737 | 38 / 5 / 676 |
+| random conv, upper limit only (`regup`) | 83.5% | 89.0% | 0.388 | 12 / 15 / 37 |
+| random conv, full regulariser (`cv_04-06`) | 79.9% | 86.9% | 0.449 | 37 / 55 / 78 |
+
+(Spikes per neuron on validation.)
+
+* `sginit_regup` is just under the upper limit of the rule (87%): no runaway, the conv rates stay low,
+  and it keeps most of the surrogate features (correlation with the start weights 0.93 at epoch 99, against
+  0.64 with the full regulariser). Pulling quiet conv neurons up to 100 spikes was most of the damage. The
+  rest, 1.9 points and 2.5x the training loss of fixed conv layers, is a slow drift of the weights from
+  epoch 10 on: what is left for the loss gradient of the conv layers itself.
+* `regup` from random weights gains 3.6 points (+5.5 recordings) over `cv_04-06`, above the 82% set for a
+  candidate. It is ahead in every block of 20 epochs (+4.4 to +5.6 points), fits the training set better
+  (loss 0.388 vs 0.449), and its conv layers end at rates close to the surrogate network instead of 100.
+  It also trains 2.7x faster (37 vs 99 s per epoch), because the conv layers fire 3x less.
+* It closes about a quarter of the 13.2 points to surrogate gradients on this fold (93.1%), so most of the gap
+  is still there.
+* The hidden layer keeps its two-sided regulariser at 100 in all of these runs.
+* One fold and one seed; seeds of one fold differ by about 1 point.
+
+### Upper limit only, all folds (`configs/regup_cv8.json`)
+
+`regup` on the seven other folds of `cv8.json`, seed 1, otherwise unchanged; paired with the `cv8` runs
+(`cv_01-03` and `cv_21-23` are `cosine_lr_0.012` seed 1). It is adopted if the mean paired gain over the
+eight folds is at least +2 recordings, the usual rule. Also check that no fold shows a runaway of the conv3
+rate. If adopted, the surrogate comparison is repeated on folds 10-12 and 21-23 to see how much of the gap
+is left there.
