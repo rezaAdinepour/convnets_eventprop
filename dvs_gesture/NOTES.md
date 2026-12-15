@@ -2804,3 +2804,13 @@ Runs `20261215_092044_hregup_04-06_seed1` and `20261215_094948_hregup400_04-06_s
   keeps conv3 alive. That `hregup400` still nearly matches `regup` with an almost silent conv3 and a lower
   training loss (0.351 vs 0.388) hints that the freer hidden layer helps, but that is not shown.
 * One fold and one seed.
+
+### Second seed for `regup` (`configs/regup_cv8_seed2.json`, `configs/cv8_seed2.json`)
+
+The gain of `regup` (+3.0 recordings) rests on one seed and the per-fold gains spread widely (-4.1 to +6.5), so
+it is repeated with seed 2 on all eight folds. A paired comparison needs the reference at seed 2 as well: it
+exists for folds 1-3 and 21-23 (`cosine_lr_0.012_fold2_seed2`, `cosine_lr_0.012_seed2`), and `cv8_seed2.json`
+runs the other six (about 2.8 h each, against about 1 h for a `regup` run).
+
+Reading: the mean paired gain over the 16 pairs (two seeds, eight folds) must stay at +2 recordings or more for
+`regup` to stay adopted. The seed-2 pairs are also reported on their own.

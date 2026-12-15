@@ -143,6 +143,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `conv_reg_upper.json` | The spike regulariser on conv1-3 only limits rates above the target (`--reg-strength-conv 0 5e-9`), from surrogate-gradient and from random weights |
 | `regup_cv8.json` | The upper-limit-only conv regulariser on the seven other folds of `cv8.json` |
 | `hidden_reg_upper.json` | `regup` plus the hidden regulariser only above the target (100 or 400), subjects 4-6 |
+| `regup_cv8_seed2.json`, `cv8_seed2.json` | `regup` and its reference with seed 2 (the reference only where it is missing) |
 | `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |
 
 ## Files
