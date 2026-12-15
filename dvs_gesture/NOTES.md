@@ -2731,3 +2731,34 @@ their references only by `reg_strength_conv`. Mean of the last 20 epochs:
 eight folds is at least +2 recordings, the usual rule. Also check that no fold shows a runaway of the conv3
 rate. If adopted, the surrogate comparison is repeated on folds 10-12 and 21-23 to see how much of the gap
 is left there.
+
+#### Result: adopted (+3.0 recordings over eight folds)
+
+Runs `20261215_012950_regup_01-03` to `20261215_074216_regup_21-23` and `20261214_232435_regup_04-06_seed1`. All
+finished, settings differ from their reference only by `reg_strength_conv`. Mean of the last 20 epochs:
+
+| Validation subjects | Recordings | Reference | `regup` | Gain (recordings) | Train, reference / `regup` |
+|---|---|---|---|---|---|
+| 1-3 | 153 | 89.1% | 92.8% | +5.7 | 85.0% / 88.0% |
+| 4-6 | 154 | 79.9% | 83.5% | +5.6 | 86.9% / 89.0% |
+| 7-9 | 143 | 90.8% | 93.2% | +3.5 | 85.5% / 87.8% |
+| 10-12 | 99 | 78.3% | 78.2% | -0.1 | 86.8% / 89.0% |
+| 13-15 | 154 | 89.5% | 90.1% | +0.9 | 85.7% / 88.9% |
+| 16-18 | 143 | 85.0% | 89.3% | +6.2 | 85.8% / 88.8% |
+| 19-20 | 88 | 86.0% | 93.4% | +6.5 | 86.2% / 88.3% |
+| 21-23 | 143 | 93.8% | 91.0% | -4.1 | 85.8% / 88.5% |
+| **Mean of the folds** | 1077 | **86.6%** | **88.9%** | **+3.0** | 86.0% / 88.5% |
+
+* The mean paired gain is +3.0 recordings (+2.4 points), above the +2 of the rule, so it is adopted. All
+  recordings together: 86.9% to 89.1%.
+* Six folds gain 3.5-6.5 recordings, one is unchanged, one loses 4.1. The spread of the gains is large
+  (sd 3.8 recordings, so the mean is about 2.3 standard errors from 0); a second seed would make it firmer.
+* The fold that loses is fold 1 (21-23), the easiest one and the one on which every earlier choice was
+  tuned, so its reference may be a lucky draw. It starts level and falls behind after epoch 20.
+* Training improves on every fold (+2.1 to +3.2 points, loss 0.38-0.42 against 0.45-0.51): it is a better
+  fit, not just a different bias. The underfitting is reduced, not solved.
+* No runaway anywhere: conv3 stays at 35-46 spikes per neuron (highest on train at any epoch: 43). Conv1
+  and conv2 end at 12-22, close to the surrogate networks (13-19). Every run takes 36-38 s per epoch
+  instead of about 100.
+* Not yet in `best.json` or the final configs; `regup_cv8.json` and `conv_reg_upper.json` set it
+  themselves. Nothing was evaluated on the test set.
