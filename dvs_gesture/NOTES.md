@@ -2814,3 +2814,29 @@ runs the other six (about 2.8 h each, against about 1 h for a `regup` run).
 
 Reading: the mean paired gain over the 16 pairs (two seeds, eight folds) must stay at +2 recordings or more for
 `regup` to stay adopted. The seed-2 pairs are also reported on their own.
+
+### Interim result: the `regup` half of seed 2
+
+`regup_cv8_seed2.json` ran at commit 2982083 (runs `dvs_gesture_20261215_105104_regup_01-03_seed2` to
+`dvs_gesture_20261215_181806_regup_21-23_seed2`). Each `run_config.json` differs from its seed-1 `regup` run only in
+the seed, and from the seed-2 references only in `reg_strength_conv` [0, 5e-9]. `cv8_seed2.json` has not run yet,
+so only two folds can be paired so far.
+
+| Fold | `regup` seed 2, val. (last 20) | Train (last 20) | Reference seed 2 | Gain (recordings) | Seed-1 gain |
+|---|---|---|---|---|---|
+| 1-3 | 91.4% | 88.3% | 88.8% (train 84.7%) | +4.0 | +5.7 |
+| 4-6 | 83.6% | 89.3% | pending | | +5.6 |
+| 7-9 | 89.7% | 86.6% | pending | | +3.5 |
+| 10-12 | 82.1% | 89.0% | pending | | -0.1 |
+| 13-15 | 87.8% | 88.9% | pending | | +0.9 |
+| 16-18 | 90.8% | 88.2% | pending | | +6.2 |
+| 19-20 | 92.3% | 88.1% | pending | | +6.5 |
+| 21-23 | 91.3% | 88.1% | 92.8% (train 86.2%) | -2.1 | -4.1 |
+
+- Unpaired, `regup` repeats closely: mean of folds 88.6% with seed 2 against 88.9% with seed 1 (all recordings
+  together 88.7%), against 86.6% for the seed-1 reference.
+- Fold 21-23 loses again with both seeds, although training is higher there too (88.1% against 86.2%). On fold 1-3
+  `regup` leads the reference in every 20-epoch block of validation.
+- Conv rates stay put on all eight folds: conv3 mean 38-42 spikes per neuron at epoch 99, peak 42-44, no runaway;
+  conv1 14-15, conv2 17-18, hidden 95-97. 37-40 s per epoch.
+- The ten pairs so far average +2.6 recordings. The decision waits for the six remaining references.
