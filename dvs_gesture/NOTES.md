@@ -2957,7 +2957,8 @@ across neurons:
   a mean of 31); ours is about the mean in conv1-2, half of it in conv3 and a tenth in hidden (23.8 +- 2.4 Hz),
   where our regulariser holds every neuron near the target. Theirs has no regulariser.
 * **Dead channels in their network.** PTQ: 12.5-13% of conv2 and conv3 silent on every recording, which is two
-  whole channels of conv2 (2 and 10 in the rasters) and one of conv3 (6). QAT: the same two in conv2, conv3
+  whole channels of conv2 (2 and 10 in the PTQ rasters) and one of conv3 (6). QAT: again about two channels
+  of conv2 (12.6%, which ones not checked), conv3
   only 2%. Ours: 3-7% silent in conv1, 0-3% elsewhere.
 * **The input is denser too**: 30,000 events/s on subjects 21-23 and 56,000 on 1-3 (count frames, several
   events per pixel and ms add up); EvDownsampling passes about 43% of the raw events (polarity check), at most
