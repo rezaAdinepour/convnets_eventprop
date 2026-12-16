@@ -12,7 +12,8 @@ the slope of the loss with central differences along a few directions per layer:
   random     random directions: EventProp predicts a slope near 0
 
 Each layer is perturbed on its own, at three step sizes. Results go to a new folder in the
-results directory (gradient_check.csv, summary.txt). Nothing in RUN_DIR is changed.
+results directory (gradient_check.csv, summary.txt, and the gradients in gradients.npz for
+sg_gradient_check.py). Nothing in RUN_DIR is changed.
 """
 import argparse
 import csv
@@ -260,6 +261,9 @@ def main():
         g_clip, _, _ = gradient(compiled, *args_common, connections)
     for row in rows:
         row["ep_clip"] = float(g_clip[row["layer"]] @ row.pop("d"))
+    # for sg_gradient_check.py: in mlGeNN's order, as the checkpoints keep the weights
+    np.savez(out / "gradients.npz", chosen=chosen, loss=loss0,
+             **{f"{n}_no_clip": g[n] for n in names}, **{f"{n}_clip": g_clip[n] for n in names})
 
     with open(out / "gradient_check.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))

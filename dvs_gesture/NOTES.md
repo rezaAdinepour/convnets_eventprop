@@ -3121,3 +3121,18 @@ and `regup_10-12` (reproduction) and `regup_04-06_seed2`, `regup_10-12_seed2` (`
 this wave). A strength passes if its mean paired gain over the 4 pairs is at least +2 recordings; then all 8
 folds with 2 seeds. Also watched: conv3 must not go silent (it did with the upper-only hidden regulariser), and
 the hidden spread should widen.
+
+### B3: does the surrogate gradient point closer to the real slope? (`sg_gradient_check.py`)
+
+`gradient_check.py` now also saves the EventProp gradients and the recordings it used (`gradients.npz`).
+`sg_gradient_check.py` takes such a folder, rebuilds the network in PyTorch (the forward pass of
+`surrogate.py`, which follows GeNN), computes the surrogate gradient (fast sigmoid, slope 9.7, reset not
+differentiated) on the same weights and recordings, and takes finite differences in PyTorch along the surrogate
+gradient, the EventProp gradient, random halves of each and random directions. Per layer it reports the cosine
+between the two gradients and, for each, the ratio finite difference / predicted along the gradient and the
+alignment (that ratio over the ratio for random directions; about 1 for the right direction).
+
+If the surrogate gradient is better aligned in the conv layers, it sees slope that EventProp misses, and the
+fix is to be found in how EventProp treats spikes that appear or disappear. If it is not, the surrogate gradient
+is a biased direction that happens to train the conv layers better, and the question becomes which bias.
+Runs: `regup_04-06_seed1` and `sg_04-06_seed1_epconv` (gradient checks again, for `gradients.npz`).
