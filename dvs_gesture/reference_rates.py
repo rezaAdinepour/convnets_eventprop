@@ -74,6 +74,7 @@ SPIKING = tuple(LEAKY)
 SPIKE_COLOUR = "darkorange"
 NETWORK_COLOURS = ("tab:blue", "tab:green", "tab:purple", "tab:red", "tab:brown", "tab:olive")
 RATE_BIN_MS = 20
+FLOOR_HZ = 0.1
 WINDOWS = {"whole": None, "first4s": int(OUR_TRIAL_S * 1000 / BIN_MS)}
 WINDOW_TITLES = {"whole": "whole recording", "first4s": "first 4 s (our trial)"}
 
@@ -279,19 +280,26 @@ def plot_rates_by_layer(path, title, networks):
 
 
 def plot_rate_histograms(path, title, per_neuron):
-    """per_neuron: {checkpoint label: {layer: rate of every neuron}}"""
-    fig, axes = plt.subplots(len(SPIKING), 1, figsize=(14, 3.8 * len(SPIKING)))
+    """per_neuron: {network label: {layer: rate of every neuron}}. Log axis, so that our rates
+    (a few Hz) and theirs (up to 1000 Hz) fit on one; silent neurons are put at FLOOR_HZ."""
+    fig, axes = plt.subplots(len(SPIKING), 1, figsize=(15, 4.2 * len(SPIKING)))
     colours = dict(zip(per_neuron, NETWORK_COLOURS))
+    bins = np.logspace(np.log10(FLOOR_HZ), np.log10(1000.0), 61)
     for ax, layer in zip(axes, SPIKING):
-        top = max(np.max(r[layer]) for r in per_neuron.values())
-        bins = np.linspace(0, max(top, 1e-3), 60)
         for label, rates in per_neuron.items():
-            ax.hist(rates[layer], bins=bins, color=colours[label], alpha=0.45, label=label)
+            if layer not in rates:
+                continue
+            r = np.asarray(rates[layer], dtype=float)
+            ax.hist(np.clip(r, FLOOR_HZ, None), bins=bins, weights=np.full(len(r), 1.0 / len(r)),
+                    color=colours[label], alpha=0.45,
+                    label=f"{label}: median {np.median(r):.1f} Hz, {100 * np.mean(r == 0):.0f}% silent")
+        ax.set_xscale("log")
         ax.set_title(layer, fontsize=15, loc="left")
-        ax.set_ylabel("neurons", fontsize=13)
+        ax.set_ylabel("fraction of neurons", fontsize=13)
         ax.tick_params(labelsize=12)
-        ax.legend(fontsize=12, frameon=False)
-    axes[-1].set_xlabel("spikes per neuron per second (mean over recordings)", fontsize=13)
+        ax.legend(fontsize=12, frameon=False, loc="upper left")
+    axes[-1].set_xlabel(f"spikes per neuron per second (mean over recordings; silent neurons at "
+                        f"{FLOOR_HZ} Hz)", fontsize=13)
     save(fig, path, title)
 
 
@@ -476,6 +484,8 @@ def main():
                         help="use the test set instead (only once it is cleared for this)")
     parser.add_argument("--examples", type=Path, default=None,
                         help="examples.csv of margins.py: also draw these recordings")
+    parser.add_argument("--ours-neurons", type=Path, nargs="*", default=[],
+                        help="per_neuron_rates.npz of our_rates.py: add our neurons to the histograms")
     parser.add_argument("--ours", type=Path, nargs="*", default=[],
                         help="our run folders to compare with (spikes.csv, last epoch)")
     parser.add_argument("--data", type=Path, default=DATA_DIR)
@@ -511,6 +521,10 @@ def main():
         examples = examples[:args.limit]
 
     ours = [read_ours(d.resolve()) for d in args.ours]
+    ours_neurons = {}
+    for path in args.ours_neurons:
+        with np.load(path) as f:
+            ours_neurons[str(f["label"])] = {layer: f[layer] for layer in SPIKING if layer in f}
     for label, subjects, _ in ours:
         if not args.test and subjects is not None and sorted(subjects) != sorted(args.subjects):
             print(f"Note: {label} was validated on subjects {subjects}, not {args.subjects}")
@@ -599,6 +613,12 @@ def main():
                          "recording; each panel has its own scale", recordings)
 
     for w in WINDOWS:
+        for label, rates in ours_neurons.items():
+            per_neuron[w][label] = rates
+        for label, rates in per_neuron[w].items():
+            if label in LABELS.values():
+                name = next(k for k, v in LABELS.items() if v == label)
+                np.savez(out / f"per_neuron_rates_{name}_{w}.npz", **rates)
         compared = dict(networks[w])
         for label, _, stats in ours:
             compared[label] = stats
