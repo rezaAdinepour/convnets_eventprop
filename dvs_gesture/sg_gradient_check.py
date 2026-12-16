@@ -51,6 +51,11 @@ def training_recordings(run_dir, config):
         raise SystemExit(f"{run_dir} uses settings this script does not have: {other}")
     log = (run_dir / "train.log").read_text()
     found = re.search(r"Encoding training: (?:loaded from|saved to) (\S+\.npz)", log)
+    parent = re.search(r"^EventProp run: (\S+)$", log, re.M)
+    if not found and parent:
+        # a surrogate.py run: it used the encoded recordings of its EventProp run (same fold)
+        log = (run_dir.parent / parent.group(1) / "train.log").read_text()
+        found = re.search(r"Encoding training: (?:loaded from|saved to) (\S+\.npz)", log)
     if not found:
         raise SystemExit(f"No encoded training recordings named in {run_dir / 'train.log'}")
     return load_cache(found.group(1), config["example_timesteps"])
