@@ -12,7 +12,7 @@ the eight folds of a cross-validation run at the same time instead of one after 
 | `setup.sbatch` | Artemis, once | Runs `setup.sh` as a job (building PyGeNN needs more memory than the login node has) |
 | `submit.sh` | Artemis | Every run of a config as its own GPU job (Slurm array) |
 | `job.sh` | Artemis | Any single command as a GPU job (e.g. `surrogate.py`, `ensemble.py`) |
-| `gpu.sbatch` | (used by the two above) | 1 A40, 8 CPUs, 32 GB, 12 h by default |
+| `gpu.sbatch` | (used by the two above) | 1 A40, 8 CPUs, 40 GB, 12 h by default; with `DVS_RUNS_PER_GPU=2`, two runs share the GPU (80 GB) |
 | `fetch_results.sh` | Workstation | Copies runs from Artemis without checkpoints (about 2 MB a run instead of 47 MB) |
 | `constraints-eventprop.txt`, `requirements-surrogate.txt` | | Exact package versions of the workstation |
 
@@ -116,6 +116,14 @@ Run a config, all runs in parallel (the commit is recorded in each run folder as
 ```bash
 bash hpc/submit.sh configs/regup_cv8_seed2.json
 ```
+```
+
+Artemis allows 4 GPUs per user at a time (`QOSMaxGRESPerUser` in `squeue`); further tasks wait. One run keeps an
+A40 busy only about 60% of the time (the rest is Python on one CPU core) and uses 13.5 GB of its 48 GB, so two
+runs can share a GPU, each with its own log `<config>_<job>_<task>_<run>.out`:
+
+```bash
+DVS_RUNS_PER_GPU=2 bash hpc/submit.sh configs/cv8_long.json
 
 Some runs only, or with options for `train.py`, or a shorter time limit (shorter jobs start
 sooner):
