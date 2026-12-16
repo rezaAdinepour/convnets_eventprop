@@ -3061,3 +3061,54 @@ seed 1 from the reproduction now running and seed 2 to be run with the first scr
    ensemble). The test set is used once, at the end, with permission.
 
 Order: B1 tonight while A runs; B2 and the C1 configs tomorrow morning; C1 as soon as GPUs are free.
+
+### B1 result: gradient checks on fold 4-6 (16 Dec)
+
+`gradient_check.py`, epoch 99, 128 training recordings, no regulariser, steps 0.3/1/3% of the weight norm:
+`cv_04-06` (two-sided regulariser), `regup_04-06_seed1`, `sg_04-06_seed1_epconv` (conv weights of the
+surrogate-gradient run, hidden and output by EventProp). Loss as mlGeNN records it in all three.
+
+Finite difference / EventProp along the EventProp gradient (1 = right), steps 0.3 / 1 / 3%:
+
+| Layer | `cv_04-06` | `regup_04-06` | SG conv weights |
+|---|---|---|---|
+| conv1 | 13.3 / 13.4 / 13.8 | 21.7 / 18.5 / 18.7 | 9.0 / -2.6 / 0.8 |
+| conv2 | 15.9 / 15.0 / -4.1 | 27.8 / 27.5 / 20.4 | 24.0 / 20.7 / 9.2 |
+| conv3 | 41.3 / 41.6 / 50.1 | 49.7 / 32.4 / -89.6 | 28.9 / 32.8 / 11.8 |
+| hidden | 26.6 / 33.4 / 63.0 | 23.7 / 23.4 / 28.9 | 15.1 / 14.2 / -9.2 |
+| output | 1.11 / 1.14 / 1.45 | 1.11 / 1.14 / 1.45 | 1.11 / 1.05 / -3.87 |
+
+A rough alignment of EventProp with the real slope of the loss, at the 1% step: the ratio along the
+gradient divided by the ratio over random directions (both finite difference over EventProp). For a gradient
+that is right in direction this is about 1, whatever its scale; the output layer gives 1.04, 1.02 and 0.95,
+so the measure works.
+
+| Layer | `cv_04-06` | `regup_04-06` | SG conv weights |
+|---|---|---|---|
+| conv1 | 0.27 | 0.24 | -0.03 |
+| conv2 | 0.08 | 0.15 | 0.17 |
+| conv3 | 0.39 | 0.36 | 0.09 |
+| hidden | 0.36 | 0.63 | 0.23 |
+| output | 1.04 | 1.02 | 0.95 |
+
+* **Every layer below the output is underestimated 13-50x along its own gradient**, in all three networks,
+  and fairly steadily at the small steps (conv1 of `cv_04-06`: 13.3, 13.4, 13.8). The output is right. So the
+  4 Dec finding for hidden (18-20x) holds for the conv layers too at these weights; the 4 Dec network
+  (`width_24`, 256 hidden, lr 0.006) had no stable conv ratio at all.
+* **The direction is only weakly right in the conv layers** (alignment 0.1-0.4) and better in hidden
+  (0.4-0.6): most of how the loss changes with the conv weights lies in directions where EventProp sees almost
+  no slope, as expected when spikes appearing and disappearing carry most of the change. This is H1.
+* `regup` does not change the conv alignment (0.24/0.15/0.36 against 0.27/0.08/0.39) but improves hidden
+  (0.63 against 0.36). Its gain came from where the conv weights go, not from better conv gradients.
+* At the good conv weights of the surrogate-gradient run EventProp's conv gradients are no better, rather
+  worse (conv1 changes sign with the step, alignment about 0). So EventProp cannot keep good conv features
+  because it does not see them; this fits `conv_from_sg` (the conv weights drift away and accuracy falls).
+* **For H2:** with the hidden loss gradient 23x too small in `regup`, the regulariser, added at full strength
+  to the same gradient, acts about 20x stronger relative to the loss than its 5e-9 says. On the conv layers
+  `regup` is in effect off (their rates, 14-40 spikes, are below the target of 100), so only the hidden
+  regulariser acts. A hidden strength of 2e-10 to 1e-9 would put it back near the intended balance.
+
+Consequences for the plan: H2 (C1, weaker hidden regulariser) is supported and goes first. H1 is confirmed as
+a description but not yet as a lever; a longer conv tau_syn (B2) is still worth a check. New diagnostic B3:
+the surrogate gradient on the same weights against the same finite differences (does it point closer to the
+real slope, or just elsewhere?), with the PyTorch model of `surrogate.py`, whose forward pass matches mlGeNN.
