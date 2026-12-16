@@ -3304,3 +3304,27 @@ Decision: B2 is rejected for accuracy; no Artemis screening. Open for H1: whethe
 conv alignment at all. Gradient checks at epoch 99 of both runs answer this (compare `regup` at epoch 99 in
 B1/B3: conv1/conv2/conv3 0.15/0.20/0.78 at 1%); if it rose, smoother conv dynamics give EventProp better
 gradients but a worse network, and H1 is not the lever for accuracy.
+
+#### Gradient checks of the B2 runs at epoch 99: the conv alignment does not rise
+
+`gradient_check.py` at epoch 99 (folders `gradient_check_20261216_221440_..._tsc10_...` and
+`gradient_check_20261216_223012_..._tsc20_...`), against the `regup` check of the same evening
+(`gradient_check_20261216_174818_...`). Loss as mlGeNN records it in all three (0.186, 0.230, 0.282).
+
+| Layer | FD/EP along, 1%: 5 / 10 / 20 ms | Alignment 0.3%: 5 / 10 / 20 ms | Alignment 1%: 5 / 10 / 20 ms |
+|---|---|---|---|
+| conv1 | 17.2 / -6.1 / 9.6 | 0.13 / -0.04 / 0.36 | 0.22 / -0.04 / 0.45 |
+| conv2 | 28.1 / 1.0 / 8.2 | 0.12 / 0.02 / 0.09 | 0.15 / 0.01 / 0.07 |
+| conv3 | 32.3 / 37.9 / 10.4 | 0.26 / 0.25 / 0.13 | 0.33 / 0.24 / 0.13 |
+| hidden | 23.4 / 30.4 / 11.3 | 0.41 / 0.39 / 0.33 | 0.69 / 0.87 / 0.55 |
+| output | 1.14 / 1.11 / 1.10 | 1.06 / 1.10 / 1.00 | 1.00 / 1.01 / 1.01 |
+
+* 10 ms: conv1 and conv2 lose what alignment they had (about 0), conv3 unchanged. 20 ms: conv1 rises
+  (0.22 to 0.45) but conv2 and conv3 fall (0.07, 0.13). Taken together the conv alignment does not improve.
+* At 20 ms EventProp's scale error shrinks to about 10x and is the same in every layer (fitted slopes over all
+  directions 9.5-11.7, r 0.90-0.99), against 17-50x with 5 ms. The longer tau makes EventProp's gradient a
+  steadier underestimate, but not a better direction.
+* Answer for H1: slower synaptic currents in the conv layers do not let EventProp see more of the slope, and
+  they train worse. Smoothing in time is not what EventProp lacks here, so this branch of H1 is closed. What
+  B3 showed (the surrogate gradient reads the conv slope only in the state surrogate training produces) stays
+  unexplained.
