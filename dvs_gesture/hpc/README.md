@@ -76,35 +76,32 @@ To have the environment in every new shell:
 echo 'source ~/convnets_eventprop/dvs_gesture/hpc/env.sh' >> ~/.bashrc
 ```
 
-## Once: smoke test and encoded input
+## Once: first runs, encoded input and the same results as the workstation?
 
 The cache key of the encoded input includes the absolute path of each recording, so the
-workstation's cache files do not match on Artemis, and Artemis encodes the input once itself
-(about 10 minutes a fold). Several jobs encoding the same fold at the same time would build
-GeNN's downsampler in the same folder, so this first job encodes all eight folds one after
-another and trains each for 2 epochs. It also tests GeNN, the GPU and the plots:
+workstation's cache files do not match on Artemis, and Artemis encodes the input itself, once
+per training/validation split (about 20 minutes a fold on Lustre). GeNN builds the input
+downsampler inside the cache folder, so `gpu.sbatch` gives each job a cache folder of its own
+(`$ARTEMIS_WORK/cache/jobs/<job>_<task>`): encoded files already in `$ARTEMIS_WORK/cache` are
+linked in, and new ones are moved there when the job ends and linked back. Jobs can therefore
+encode in parallel; two jobs needing the same new split both encode it.
+
+The first job runs the eight seed-1 folds of the adopted network (upper-limit conv regulariser)
+in parallel, one A40 each. It encodes every fold and repeats runs whose workstation results are
+known: last-20-epoch validation 88.9% on average over the eight folds, fold 04-06 83.5%
+(`20261214_232435_regup_04-06_seed1`). Runs on the A40 need not match the RTX 4080 number for
+number; until this is checked, and in any case for paired comparisons, compare runs from the
+same machine only.
 
 ```bash
 cd ~/convnets_eventprop/dvs_gesture
-SBATCH_TIMELIMIT=4:00:00 JOB_NAME=smoke bash hpc/job.sh python run.py configs/regup_cv8_seed2.json --epochs 2 --warmup-epochs 1 --results $ARTEMIS_WORK/smoke
-```
-
-Expected in `$ARTEMIS_WORK/slurm_logs/smoke_<job>.out`: the GPU (`NVIDIA A40`), then for each of
-the 8 runs `Encoding training: saved to ...`, two epochs and `Finished: 8/8 runs succeeded`.
-Any new encoding (another crop or fold split) needs the same: one job first, then the parallel
-ones.
-
-## Once: same results as the workstation?
-
-Runs on the A40 need not match the RTX 4080 number for number. One known run checks this
-(workstation: last-20-epoch validation 83.5%, train 89.0%, `20261214_232435_regup_04-06_seed1`):
-
-```bash
+bash hpc/submit.sh configs/regup_cv8.json
 bash hpc/submit.sh configs/conv_reg_upper.json --runs regup_04-06_seed1
 ```
 
-Until this is checked, and in any case for paired comparisons, compare runs from the same
-machine only.
+Expected in each `$ARTEMIS_WORK/slurm_logs/<config>_<job>_<task>.out`: the GPU (`NVIDIA A40`),
+`Encoding training` and `Encoding validation`, the epochs, `Finished: 1/1 runs succeeded` and
+`Encoded input shared: ...` for the two new files.
 
 ## Every day
 
