@@ -3245,3 +3245,32 @@ epoch 1 training has brought them down to 16/13/19/37 (`regup` 10/7/18/81); no l
 validation silent fractions 0.10/0.07/0.00 (`regup` 0.20/0.16/0.03). Epoch 1 took 30 s (`regup` 23 s).
 Accepted: the full runs go ahead; the weight-scaled variant only if the start transient persists with the slow
 warm-up or the hidden layer stays far below `regup`.
+
+## Artemis (A40) against the workstation (RTX 4080): `regup`, seed 1, all 8 folds
+
+Same commit of the training code, same config (`regup_cv8.json` and `regup_04-06_seed1`), 100 epochs. A40 runs
+fetched with `hpc/fetch_results.sh` into `Experiments/artemis/`. Validation, mean of the last 20 epochs:
+
+| Fold | A40 | Workstation | A40 - workstation (recordings) |
+|---|---|---|---|
+| 01-03 | 91.6% | 92.8% | -1.9 |
+| 04-06 | 81.6% | 83.5% | -3.0 |
+| 07-09 | 95.3% | 93.2% | +3.1 |
+| 10-12 | 79.1% | 78.2% | +0.9 |
+| 13-15 | 89.6% | 90.1% | -0.8 |
+| 16-18 | 85.4% | 89.3% | -5.6 |
+| 19-20 | 92.7% | 93.4% | -0.7 |
+| 21-23 | 89.7% | 91.0% | -1.9 |
+| Mean of folds | 88.1% | 88.9% | -1.2 (sd 2.6) |
+
+* The machines agree within run-to-run noise: the mean difference, -1.2 recordings, is about 1.3 standard
+  errors from 0, and the spread (-5.6 to +3.1) is that of two seeds on one machine. Train accuracy agrees within
+  1.1 points in every fold.
+* The runs are not bit-identical across machines (GPU floating point), so a pair across machines carries this
+  noise on top of the change. This confirms the rule: pairs only within one machine. Artemis candidates are
+  compared with these A40 runs, workstation candidates with the workstation runs.
+
+C1, interim at epochs 16-19 (fold 10-12; fold 4-6 was still encoding, 2 runs per GPU, about 95 s per epoch
+each): with 2e-10 the hidden spread widens (sd 14-18 spikes against 6-8 in `regup`) but conv3 drops to 12-16
+spikes per neuron (`regup` 34-36), the start of what silenced conv3 with the upper-only hidden regulariser.
+1e-9 stays close to `regup` (hidden sd 8-9, conv3 27-30). To watch to the end.
