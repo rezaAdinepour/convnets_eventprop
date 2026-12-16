@@ -10,6 +10,8 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
 #SBATCH --time=2:00:00
+# artemis-cpu-01 could not find the shared modules (nor the user name) on 16 Dec 2026
+#SBATCH --exclude=artemis-cpu-01
 set -eo pipefail
 echo "Setup job ${SLURM_JOB_ID} on $(hostname), $(nproc) CPUs"
 exec bash hpc/setup.sh

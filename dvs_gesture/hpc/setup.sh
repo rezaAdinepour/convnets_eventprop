@@ -22,7 +22,13 @@ echo "=== EventProp environment ($ARTEMIS_WORK/venvs/eventprop)"
 PIP="$ARTEMIS_WORK/venvs/eventprop/bin/pip"
 "$PIP" install --upgrade pip
 # PyGeNN is built from source here, against CUDA_PATH; ml_genn comes from GitHub at a fixed commit
-"$PIP" install -r "$DVS_ROOT/requirements.txt" -c "$HPC_DIR/constraints-eventprop.txt"
+# tonic 1.5.0 declares numpy<2 but runs with numpy 2.5.5, as on the workstation, so pip cannot
+# resolve it together with the rest: install everything else first, then tonic without its
+# dependencies, then those dependencies (all at the workstation's versions)
+grep -v -i '^tonic' "$DVS_ROOT/requirements.txt" > "$ARTEMIS_WORK/venvs/requirements-without-tonic.txt"
+"$PIP" install -r "$ARTEMIS_WORK/venvs/requirements-without-tonic.txt" -c "$HPC_DIR/constraints-eventprop.txt"
+"$PIP" install --no-deps "$(grep -i '^tonic' "$DVS_ROOT/requirements.txt")"
+"$PIP" install h5py importRosbag typing_extensions librosa pbr expelliarmus -c "$HPC_DIR/constraints-eventprop.txt"
 "$ARTEMIS_WORK/venvs/eventprop/bin/python" -c "import pygenn, ml_genn, tonic, matplotlib; print('EventProp environment: imports work')"
 "$PIP" list 2> /dev/null | grep -i -E "^(pygenn|ml.genn|numpy|scipy|tonic|matplotlib) "
 
