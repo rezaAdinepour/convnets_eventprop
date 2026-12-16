@@ -7,9 +7,20 @@
 # Python environment that hpc/setup.sh built. ARTEMIS_WORK can be set beforehand to use another
 # folder; by default it is your Lustre user space, /mnt/lustre/users/<department>/<user>.
 
+# Batch jobs can lose the shared software tree from MODULEPATH (Artemis FAQ, "Software Not Found")
+for dir in /mnt/shared/easybuild/modules/all /opt/ohpc/pub/modulefiles; do
+    case ":${MODULEPATH:-}:" in
+        *":$dir:"* | *":$dir/:"*) ;;
+        *) [ -d "$dir" ] && export MODULEPATH=${MODULEPATH:+$MODULEPATH:}$dir ;;
+    esac
+done
 module purge > /dev/null 2>&1
 # Python 3.12.3 as on the workstation; GCC and CUDA for GeNN, which compiles each model with nvcc
-module load Python/3.12.3-GCCcore-13.3.0 GCC/13.3.0 CUDA/12.4.0 git/2.45.1-GCCcore-13.3.0
+if ! module load Python/3.12.3-GCCcore-13.3.0 GCC/13.3.0 CUDA/12.4.0 git/2.45.1-GCCcore-13.3.0; then
+    echo "env.sh: modules not found on $(hostname); MODULEPATH=$MODULEPATH" >&2
+    ls -d /mnt/shared/easybuild/modules/all/Python* >&2
+    return 1
+fi
 
 if [ -z "${ARTEMIS_WORK:-}" ]; then
     ARTEMIS_WORK=$(ls -d /mnt/lustre/users/*/"$USER" 2> /dev/null | head -n 1)
