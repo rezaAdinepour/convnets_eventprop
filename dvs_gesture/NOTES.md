@@ -2840,3 +2840,39 @@ so only two folds can be paired so far.
 - Conv rates stay put on all eight folds: conv3 mean 38-42 spikes per neuron at epoch 99, peak 42-44, no runaway;
   conv1 14-15, conv2 17-18, hidden 95-97. 37-40 s per epoch.
 - The ten pairs so far average +2.6 recordings. The decision waits for the six remaining references.
+
+### Result: seed 2 confirms `regup` (+2.4 recordings over 16 pairs)
+
+`cv8_seed2.json` ran at commit 13d84e7 (runs `dvs_gesture_20261215_202408_cv_04-06_seed2` to
+`dvs_gesture_20261216_103212_cv_19-20_seed2`); the references of folds 1-3 and 21-23 are
+`20261211_175351_cosine_lr_0.012_fold2_seed2` and `20261211_031831_cosine_lr_0.012_seed2`. Each new reference differs
+from its seed-2 `regup` run only in `reg_strength_conv` (null against [0, 5e-9]); all git trees were clean apart
+from untracked files. Mean of the last 20 epochs:
+
+| Fold | Recordings | Reference seed 2 | `regup` seed 2 | Gain seed 2 (recordings) | Gain seed 1 | Train, reference / `regup` (seed 2) |
+|---|---|---|---|---|---|---|
+| 1-3 | 153 | 88.9% | 91.4% | +4.0 | +5.7 | 84.7% / 88.3% |
+| 4-6 | 154 | 80.3% | 83.6% | +5.0 | +5.6 | 86.8% / 89.3% |
+| 7-9 | 143 | 88.6% | 89.7% | +1.5 | +3.5 | 85.0% / 86.6% |
+| 10-12 | 99 | 80.9% | 82.2% | +1.3 | -0.1 | 86.0% / 89.0% |
+| 13-15 | 154 | 87.9% | 87.8% | -0.2 | +0.9 | 86.1% / 88.9% |
+| 16-18 | 143 | 89.9% | 90.8% | +1.3 | +6.2 | 85.6% / 88.2% |
+| 19-20 | 88 | 88.9% | 92.3% | +3.0 | +6.5 | 83.4% / 88.1% |
+| 21-23 | 143 | 92.8% | 91.3% | -2.1 | -4.1 | 86.2% / 88.1% |
+| **Mean of the folds** | 1077 | **87.3%** | **88.6%** | **+1.7** | **+3.0** | 85.5% / 88.3% |
+
+(The interim table above rounded two of these values differently: 88.8% for the fold 1-3 reference, 82.1% for
+`regup` on fold 10-12.)
+
+* Over all 16 pairs the mean gain is +2.4 recordings, above the +2 of the rule: `regup` stays adopted. Seed 2
+  alone gives +1.7, less than seed 1 (+3.0), as expected when the first seed was the one that led to the
+  choice. All recordings together, seed 2: 87.4% to 88.7%.
+* The folds, not the seeds, are the independent unit (both seeds use the same splits). Averaged over the two
+  seeds, the eight fold gains are +4.9, +5.3, +2.5, +0.6, +0.4, +3.8, +4.8 and -3.1 recordings: mean +2.4, sd 2.9,
+  about 2.3 standard errors from 0. Six folds gain with both seeds; 13-15 is level; 21-23 loses with both.
+* `regup` is the steadier of the two: 88.9% and 88.6% with the two seeds, against 86.6% and 87.3% for the
+  reference.
+* Training is higher on all 16 pairs (seed 2: +1.6 to +4.7 points), so the gain still comes from a better fit.
+* Spike rates on the training data at epoch 99, seed 2: reference conv1 49-51, conv2 64-66, conv3 84-85 (peak 85-87);
+  `regup` conv1 14-15, conv2 17-18, conv3 38-42 (peak 42-44); hidden 94-97 in both. No runaway.
+* Still not in `best.json` or the final configs. Nothing was evaluated on the test set.
