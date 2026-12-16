@@ -2988,8 +2988,8 @@ right, the examples were picked with the older `cosine_lr_0.012` runs).
   ours is one narrow peak at 24 Hz (half of all neurons within 2 Hz of it); theirs spreads from below 1 Hz to
   1000 Hz around a similar median (25-34 Hz).
 * **The input does not explain the factor 10.** Recording by recording (7 examples of subjects 21-23), our
-  EvDownsampling input has 42-63% of their events per second, but conv1 fires 8-10 times less (for example
-  14,400 against 23,000 input events/s, conv1 3.4 against 29.6 Hz). Per input event their conv1 fires about 5
+  EvDownsampling input has 42-63% of their events per second, but conv1 fires 7-10 times less (for example
+  14,400 against 23,000 input events/s, conv1 3.4 against 29.6 Hz). Per input event their conv1 fires 3-5.5
   times more than ours.
 * **The hidden layers work differently.** In our rasters the whole hidden layer switches on and off together,
   in vertical bands that follow the rhythm of the gesture; every neuron fires at about the same rate. Theirs
