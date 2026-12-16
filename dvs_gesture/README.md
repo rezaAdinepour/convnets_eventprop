@@ -28,6 +28,9 @@ pip install -r requirements.txt
 
 PyGeNN builds from source during the install, which is why it needs `CUDA_PATH`.
 
+On the Sussex cluster Artemis (Slurm, A40 GPUs), [hpc/README.md](hpc/README.md) sets up the same
+environment and runs every run of a config as its own GPU job.
+
 ## Data
 
 Tonic downloads DVS Gesture from figshare, but figshare now answers scripts with a bot
