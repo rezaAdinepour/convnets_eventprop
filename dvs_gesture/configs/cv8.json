@@ -1,5 +1,5 @@
 {
-  "base": "best.json",
+  "base": "best_before_regup.json",
   "hidden_size": 512,
   "runs": {
     "cv_01-03": {"val_subjects": [1, 2, 3]},

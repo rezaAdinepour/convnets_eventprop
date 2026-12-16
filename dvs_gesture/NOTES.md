@@ -2876,3 +2876,11 @@ from untracked files. Mean of the last 20 epochs:
 * Spike rates on the training data at epoch 99, seed 2: reference conv1 49-51, conv2 64-66, conv3 84-85 (peak 85-87);
   `regup` conv1 14-15, conv2 17-18, conv3 38-42 (peak 42-44); hidden 94-97 in both. No runaway.
 * Still not in `best.json` or the final configs. Nothing was evaluated on the test set.
+
+### `regup` in `best.json`
+
+`best.json` now adds `"reg_strength_conv": [0, 5e-9]` to the previous settings, which moved unchanged to
+`best_before_regup.json`. Every config that built on `best.json` before now builds on `best_before_regup.json`, so
+it still runs exactly what it ran (this includes `cv8.json` and `final_400.json`, which Jamie is running at 200 and
+400 epochs). `final_regup_400.json` is `final_400.json` on the new `best.json`. The hidden layer stays at 256 in
+`best.json` itself; the configs set 512.

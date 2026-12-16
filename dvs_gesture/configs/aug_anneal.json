@@ -1,5 +1,5 @@
 {
-  "base": "best.json",
+  "base": "best_before_regup.json",
   "hidden_size": 512,
   "runs": {
     "anneal_20_seed1": {"aug_anneal_epochs": 20, "seed": 1},

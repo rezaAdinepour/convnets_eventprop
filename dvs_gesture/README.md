@@ -119,10 +119,12 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | | |
 |---|---|
 | `base.json` | 16/16/8, batch 32, lr 0.012 (0.006 until stage 14): every config builds on it |
-| `best.json` | 24/24/16, batch 16: our best so far |
+| `best.json` | 24/24/16, batch 16, the spike regulariser on conv1-3 only above the target (`--reg-strength-conv 0 5e-9`, adopted 16 Dec 2026 over two seeds and eight folds): our best so far |
+| `best_before_regup.json` | 24/24/16, batch 16, the regulariser on both sides in every layer: `best.json` until 16 Dec 2026. The configs written before then build on it, so they still run what they ran |
 | `final.json`, `final_width.json` | Both trained on all training subjects for 200 epochs, seeds 1-6 |
 | `final_hidden.json` | `final_width.json` with 512 hidden neurons, only if `hidden_512_fold2_seed2` confirms the gain |
 | `final_400.json` | The 512 network on all training subjects for 400 epochs, seeds 1-6 |
+| `final_regup_400.json` | `final_400.json` with `best.json`, i.e. with the upper-limit-only conv regulariser |
 | `seeds.json`, `folds.json` | More seeds; validation on subjects 1-3 instead |
 | `regulariser.json`, `reg_target.json` | Spike regulariser off, weaker, or other targets |
 | `tau.json` | Per-neuron, learned tau_mem in the hidden layer |
@@ -131,15 +133,15 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `adapt.json`, `delays.json` | Adaptive threshold; learned delays (not run) |
 | `conv_activity.json` | Higher spike target for the conv layers only |
 | `high_rate.json` | Very high spike rates in every layer |
-| `clip.json` | `best.json` without adjoint clipping |
-| `freeze.json` | `best.json` with the conv weights frozen at their start values |
-| `hidden.json` | `best.json` with 512 hidden neurons instead of 256 |
-| `readout_window.json` | `best.json` with 512 hidden neurons, the readout only from 1 or 2 s to the end of the trial (`--readout-start-ms`) |
-| `aug_anneal.json` | `best.json` with 512 hidden neurons, augmentation fading out over the last 20 or 40 epochs (`--aug-anneal-epochs`) |
-| `aug_strong.json` | `best.json` with 512 hidden neurons, 1.5x and 2x stronger shift, zoom and rotation |
-| `lr_schedule.json` | `best.json` with 512 hidden neurons, the lr halved whenever validation or the training loss stops improving (`--lr-schedule plateau`), or cosine from 0.012 (also on fold 2) |
-| `cv8.json` | `best.json` with 512 hidden neurons on each of 8 validation folds (see Cross-validation) |
-| `conv_lr.json` | `best.json` with another learning rate (x0.1 to x3) for the conv weights only |
+| `clip.json` | `best_before_regup.json` without adjoint clipping |
+| `freeze.json` | `best_before_regup.json` with the conv weights frozen at their start values |
+| `hidden.json` | `best_before_regup.json` with 512 hidden neurons instead of 256 |
+| `readout_window.json` | `best_before_regup.json` with 512 hidden neurons, the readout only from 1 or 2 s to the end of the trial (`--readout-start-ms`) |
+| `aug_anneal.json` | `best_before_regup.json` with 512 hidden neurons, augmentation fading out over the last 20 or 40 epochs (`--aug-anneal-epochs`) |
+| `aug_strong.json` | `best_before_regup.json` with 512 hidden neurons, 1.5x and 2x stronger shift, zoom and rotation |
+| `lr_schedule.json` | `best_before_regup.json` with 512 hidden neurons, the lr halved whenever validation or the training loss stops improving (`--lr-schedule plateau`), or cosine from 0.012 (also on fold 2) |
+| `cv8.json` | `best_before_regup.json` with 512 hidden neurons on each of 8 validation folds (see Cross-validation) |
+| `conv_lr.json` | `best_before_regup.json` with another learning rate (x0.1 to x3) for the conv weights only |
 | `arfa_conv.json` | Diagnostic: conv layers started from the surrogate-gradient kernels of Arfa et al. (`--arfa-scale`), frozen or trained |
 | `layers.json` | Diagnostic: conv layers fixed at the weights of a surrogate-gradient run (`--init-run`), hidden and output trained by EventProp |
 | `conv_from_sg.json` | Diagnostic: conv layers started from the same surrogate-gradient weights and trained by EventProp, with and without the spike regulariser on them (`--reg-strength-conv`) |
@@ -147,7 +149,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `regup_cv8.json` | The upper-limit-only conv regulariser on the seven other folds of `cv8.json` |
 | `hidden_reg_upper.json` | `regup` plus the hidden regulariser only above the target (100 or 400), subjects 4-6 |
 | `regup_cv8_seed2.json`, `cv8_seed2.json` | `regup` and its reference with seed 2 (the reference only where it is missing) |
-| `blend.json` | `best.json` with half of each epoch's recordings blended with another of the same class |
+| `blend.json` | `best_before_regup.json` with half of each epoch's recordings blended with another of the same class |
 
 ## Files
 

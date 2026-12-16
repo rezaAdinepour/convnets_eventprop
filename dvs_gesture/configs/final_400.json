@@ -1,5 +1,5 @@
 {
-  "base": "best.json",
+  "base": "best_before_regup.json",
   "train_all": true,
   "epochs": 400,
   "hidden_size": 512,

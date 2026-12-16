@@ -1,5 +1,5 @@
 {
-  "base": "best.json",
+  "base": "best_before_regup.json",
   "runs": {
     "blend_0.5_seed1": {"aug_blend": 0.5, "seed": 1},
     "blend_0.5_seed2": {"aug_blend": 0.5, "seed": 2}

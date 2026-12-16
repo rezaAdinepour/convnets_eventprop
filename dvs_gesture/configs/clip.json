@@ -1,5 +1,5 @@
 {
-  "base": "best.json",
+  "base": "best_before_regup.json",
   "runs": {
     "no_clip_seed1": {"grad_limit": 1e9, "seed": 1}
   }

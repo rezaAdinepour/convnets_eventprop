@@ -1,5 +1,5 @@
 {
-  "base": "best.json",
+  "base": "best_before_regup.json",
   "runs": {
     "freeze_conv_seed1": {"freeze": ["conv1", "conv2", "conv3"], "seed": 1}
   }
