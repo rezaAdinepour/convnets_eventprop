@@ -2891,3 +2891,26 @@ cosine (`base.json`), and the upper-limit-only conv regulariser. `python run.py 
 network on subjects 21-23 as validation. This is now on the main branch of the project,
 `feat/dvs-gesture-mlgenn3-core` (fast-forwarded from `feat/surrogate-control`). Jamie runs nothing, so the
 200- and 400-epoch runs (`cv8.json` at more epochs, `final_400.json`) are ours to run.
+
+## Longer training with the adopted network (`configs/cv8_long.json`, on Artemis)
+
+Question: does the adopted network (`best.json`: 512 hidden, upper-limit-only conv regulariser) gain from 200
+or 400 epochs instead of 100? Earlier runs left it open: `cosine_lr_0.012` fits the training set better and
+the weak classes are underfit; subjects 4-6 still gained in the last 20 epochs of cv8; the 200-epoch test
+comparison changed the subjects and the epochs at once.
+
+Runs: `best.json` at 400 and at 200 epochs on each of the 8 folds, seed 1 (16 runs, the cosine schedule
+stretched over each length, 5 warmup epochs as before). The 100-epoch reference is the same network on the same
+machine: `regup_cv8.json` and `conv_reg_upper.json --runs regup_04-06_seed1`, now running on Artemis.
+
+Rule, decided before the runs: a length is adopted if its mean paired gain over the 8 folds against 100 epochs
+is at least +2 recordings (last-20-epoch validation). If both pass, 400 is taken only if it also gains at least
++2 recordings over 200; otherwise 200.
+
+Cost: about 40 s per epoch, so 4.5 h for a 400-epoch run and 2.2 h for a 200-epoch run; 53 GPU hours in all,
+about 14 h with the 4 GPUs Artemis allows per user. The 400-epoch runs go first, being the longest. Start them
+after the 100-epoch runs, so every fold reads its encoded input from the shared cache.
+
+After that: the final models on all 23 training subjects with `best.json` at the chosen length, seeds 1-6
+(`final_regup_400.json` for 400 epochs; a 200-epoch version if 200 wins), then the test set, once, at the last
+epoch, and only with the user's go-ahead.

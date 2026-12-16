@@ -1,0 +1,21 @@
+{
+  "base": "best.json",
+  "runs": {
+    "long400_01-03": {"epochs": 400, "val_subjects": [1, 2, 3]},
+    "long400_04-06": {"epochs": 400, "val_subjects": [4, 5, 6]},
+    "long400_07-09": {"epochs": 400, "val_subjects": [7, 8, 9]},
+    "long400_10-12": {"epochs": 400, "val_subjects": [10, 11, 12]},
+    "long400_13-15": {"epochs": 400, "val_subjects": [13, 14, 15]},
+    "long400_16-18": {"epochs": 400, "val_subjects": [16, 17, 18]},
+    "long400_19-20": {"epochs": 400, "val_subjects": [19, 20]},
+    "long400_21-23": {"epochs": 400, "val_subjects": [21, 22, 23]},
+    "long200_01-03": {"epochs": 200, "val_subjects": [1, 2, 3]},
+    "long200_04-06": {"epochs": 200, "val_subjects": [4, 5, 6]},
+    "long200_07-09": {"epochs": 200, "val_subjects": [7, 8, 9]},
+    "long200_10-12": {"epochs": 200, "val_subjects": [10, 11, 12]},
+    "long200_13-15": {"epochs": 200, "val_subjects": [13, 14, 15]},
+    "long200_16-18": {"epochs": 200, "val_subjects": [16, 17, 18]},
+    "long200_19-20": {"epochs": 200, "val_subjects": [19, 20]},
+    "long200_21-23": {"epochs": 200, "val_subjects": [21, 22, 23]}
+  }
+}

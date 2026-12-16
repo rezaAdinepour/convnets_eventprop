@@ -125,6 +125,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `final_hidden.json` | `final_width.json` with 512 hidden neurons, only if `hidden_512_fold2_seed2` confirms the gain |
 | `final_400.json` | The 512 network on all training subjects for 400 epochs, seeds 1-6 |
 | `final_regup_400.json` | `final_400.json` with `best.json`, i.e. with the upper-limit-only conv regulariser |
+| `cv8_long.json` | `best.json` on the 8 folds at 400 and 200 epochs (seed 1), against `regup_cv8.json` + `regup_04-06_seed1` at 100 epochs on the same machine |
 | `seeds.json`, `folds.json` | More seeds; validation on subjects 1-3 instead |
 | `regulariser.json`, `reg_target.json` | Spike regulariser off, weaker, or other targets |
 | `tau.json` | Per-neuron, learned tau_mem in the hidden layer |
