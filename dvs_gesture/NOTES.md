@@ -2914,3 +2914,22 @@ after the 100-epoch runs, so every fold reads its encoded input from the shared 
 After that: the final models on all 23 training subjects with `best.json` at the chosen length, seeds 1-6
 (`final_regup_400.json` for 400 epochs; a 200-epoch version if 200 wins), then the test set, once, at the last
 epoch, and only with the user's go-ahead.
+
+## Spike rates of the reference network (`reference_rates.py`)
+
+From the 10 Dec meeting: the same activity analysis on the surrogate-gradient network of Arfa et al., to see
+whether it runs at higher rates (Thomas asked about its first layer), how its output decides, and how it
+compares with ours on the same recordings. Jamie (16 Dec): use the PTQ checkpoint, and compare QAT as well.
+
+`reference_rates.py` rebuilds their network as in `PTQ/Training/PTQ.py` and `QAT/Training/QAT.py` (snnTorch
+Leaky, beta 0.93, threshold 1, subtract reset, sum pooling, brevitas 8-bit weights for QAT) and loads the
+checkpoints strictly: `ptq` = `PTQ/SpiNNaker2` (= `third_party/arfa2025`), `qat` = `QAT/Training`. Their input
+as in their scripts: Denoise 10 ms, Downsample 1/4, 1 ms count frames over the whole recording. It records
+every layer with forward hooks and reports spikes per neuron per second (so that their whole recordings,
+about 6 s, and our 4 s trials compare), over the whole recording and over the first 4 s. Ours come from
+`spikes.csv` (last epoch, validation). It also draws the recordings of `Experiments/margins/examples.csv` as
+`rasters.py` does for ours, and the output spike counts and margins.
+
+Their network was trained on all training subjects, so on subjects 21-23 and 1-3 its rates are fine to
+compare but its accuracy and margins are not held out. The test set would be, and is not used without
+permission (`--test`).
