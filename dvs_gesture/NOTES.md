@@ -3236,3 +3236,12 @@ Reading, set before the runs: a tau that raises the conv1-conv2 alignment clearl
 lose accuracy goes to screening on Artemis (the other 6 runs of the config, against the A40 `regup` references);
 promotion to `cv8` by the +2 recordings rule. If the alignment rises but accuracy does not, H1 is the wrong
 lever for accuracy. If the alignment does not rise, smoothing in time is not what EventProp lacks.
+
+Smoke (`20261216_195511_tsc20_04-06_seed1`, 2 epochs, warm-up 1 so lr 0.012 from the start; `regup` had 5
+warm-up epochs, so loss and accuracy are not comparable): runs, `tau_syn_conv_ms` 20 in `run_config.json`.
+Train spikes per neuron conv1/conv2/conv3/hidden at epoch 0: 34/64/223/379 (`regup` 11/9/27/102): the extra
+drive compounds layer by layer, and some conv2/conv3 neurons fire almost every step (max 3986 of 3999). By
+epoch 1 training has brought them down to 16/13/19/37 (`regup` 10/7/18/81); no layer silent on train,
+validation silent fractions 0.10/0.07/0.00 (`regup` 0.20/0.16/0.03). Epoch 1 took 30 s (`regup` 23 s).
+Accepted: the full runs go ahead; the weight-scaled variant only if the start transient persists with the slow
+warm-up or the hidden layer stays far below `regup`.
