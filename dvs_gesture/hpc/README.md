@@ -116,7 +116,6 @@ Run a config, all runs in parallel (the commit is recorded in each run folder as
 ```bash
 bash hpc/submit.sh configs/regup_cv8_seed2.json
 ```
-```
 
 Artemis allows 4 GPUs per user at a time (`QOSMaxGRESPerUser` in `squeue`); further tasks wait. One run keeps an
 A40 busy only about 60% of the time (the rest is Python on one CPU core) and uses 13.5 GB of its 48 GB, so two
@@ -124,6 +123,7 @@ runs can share a GPU, each with its own log `<config>_<job>_<task>_<run>.out`:
 
 ```bash
 DVS_RUNS_PER_GPU=2 bash hpc/submit.sh configs/cv8_long.json
+```
 
 Some runs only, or with options for `train.py`, or a shorter time limit (shorter jobs start
 sooner):
