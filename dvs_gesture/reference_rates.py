@@ -266,8 +266,10 @@ def plot_rates_by_layer(path, title, networks):
         ax.set_xticks(range(len(labels)), [l.replace(", ", ",\n") for l in labels],
                       rotation=30, ha="right", fontsize=11)
         ax.set_xlim(-0.6, len(labels) - 0.4)
-        ax.set_ylim(bottom=0)
-        ax.margins(y=0.15)
+        top = max(max(s[layer]["p95_hz"], s[layer]["mean_hz"] + s[layer]["sd_hz"])
+                  for s in networks.values() if layer in s)
+        # room above the highest line for its label
+        ax.set_ylim(0, 1.25 * max(top, 1e-3))
         ax.grid(axis="y", alpha=0.3)
         ax.set_title(layer, fontsize=16)
         ax.tick_params(axis="y", labelsize=12)
