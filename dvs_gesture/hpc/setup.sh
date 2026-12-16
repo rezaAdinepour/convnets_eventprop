@@ -12,7 +12,7 @@
 set -eo pipefail
 
 HPC_DIR=$(cd "$(dirname "$0")" && pwd)
-source "$HPC_DIR/env.sh"
+source "$HPC_DIR/env.sh" eventprop  # an explicit argument, or env.sh would see this script's own
 # login and compute nodes reach the internet through the university proxy
 module load proxy/public 2> /dev/null || echo "setup.sh: no proxy module, trying without"
 

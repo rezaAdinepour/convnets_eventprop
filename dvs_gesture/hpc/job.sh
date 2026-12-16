@@ -10,7 +10,7 @@
 set -eo pipefail
 
 HPC_DIR=$(cd "$(dirname "$0")" && pwd)
-source "$HPC_DIR/env.sh"
+source "$HPC_DIR/env.sh" eventprop  # an explicit argument, or env.sh would see this script's own
 environment=eventprop
 if [ "${1:-}" = "--surrogate" ]; then
     environment=surrogate
