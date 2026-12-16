@@ -147,6 +147,8 @@ class Network:
                        "conv3": (3, 3, c2, c3), "hidden": (3, 3, c3, hidden),
                        "output": (hidden, NUM_CLASSES)}
         self.a = float(np.exp(-1.0 / config["tau_syn_ms"]))
+        # synapses into conv1-3 (train.py --tau-syn-conv-ms; older runs have the one tau)
+        self.a_conv = float(np.exp(-1.0 / (config.get("tau_syn_conv_ms") or config["tau_syn_ms"])))
         self.b = float(np.exp(-1.0 / config["tau_mem_ms"]))
         self.slope, self.device = slope, device
         self.kernel = torch.tensor(readout_kernel(self.steps, self.a, np.exp(-1.0 / TAU_OUT_MS)),
@@ -173,16 +175,16 @@ class Network:
         steps, batch = self.steps, len(x) // self.steps
         counts = {}
 
-        def fire(name, current):
-            spikes = LIF.apply(current.reshape(steps, -1), self.a, self.b, self.slope)
+        def fire(name, current, a):
+            spikes = LIF.apply(current.reshape(steps, -1), a, self.b, self.slope)
             counts[name] = spikes.detach().view(steps, batch, -1).sum(0).cpu().numpy()
             return spikes.view(current.shape)
 
         w = self.weights
-        x = fire("conv1", F.conv2d(x, w["conv1"], stride=2))
-        x = fire("conv2", F.conv2d(x, w["conv2"], padding=1))
-        x = fire("conv3", F.conv2d(sum_pool(x), w["conv3"], padding=1))
-        x = fire("hidden", F.conv2d(sum_pool(x), w["hidden"]))
+        x = fire("conv1", F.conv2d(x, w["conv1"], stride=2), self.a_conv)
+        x = fire("conv2", F.conv2d(x, w["conv2"], padding=1), self.a_conv)
+        x = fire("conv3", F.conv2d(sum_pool(x), w["conv3"], padding=1), self.a_conv)
+        x = fire("hidden", F.conv2d(sum_pool(x), w["hidden"]), self.a)
         # the output neurons do not spike, so their mean voltage is linear in the hidden spikes
         x = torch.einsum("t,tbn->bn", self.kernel, x.view(steps, batch, -1))
         return x @ w["output"], counts

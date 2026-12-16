@@ -329,6 +329,8 @@ def main():
     parser.add_argument("--hidden-size", type=int, default=HIDDEN_SIZE)
     parser.add_argument("--tau-mem-ms", type=float, default=TAU_MEM_MS)
     parser.add_argument("--tau-syn-ms", type=float, default=TAU_SYN_MS)
+    parser.add_argument("--tau-syn-conv-ms", type=float, default=None,
+                        help="tau_syn of the synapses into conv1-3 (default: --tau-syn-ms)")
     parser.add_argument("--synapse", choices=SYNAPSES, default="exponential")
     parser.add_argument("--subtract-reset", action="store_true")
     parser.add_argument("--readout", choices=list(READOUTS), default="avg_var_exp_weight")
@@ -564,6 +566,7 @@ def main():
         plateau_patience=args.plateau_patience, plateau_drop=args.plateau_drop,
         downsample=args.downsample,
         hidden=not args.no_hidden, tau_mem_ms=args.tau_mem_ms, tau_syn_ms=args.tau_syn_ms,
+        tau_syn_conv_ms=args.tau_syn_conv_ms,
         synapse=args.synapse, subtract_reset=args.subtract_reset, readout=args.readout,
         spiking_weight_sd=args.spiking_weight_sd, recurrent_weight_sd=args.recurrent_weight_sd,
         adapt_beta=args.adapt_beta, adapt_tau_ms=args.adapt_tau_ms,
@@ -584,7 +587,7 @@ def main():
                             args.channels, args.synapse, args.subtract_reset, args.readout,
                             input_channels(args.encoding, args.count_levels),
                             args.recurrent_weight_sd, args.adapt_beta, args.adapt_tau_ms,
-                            args.hidden_size, args.readout_start_ms)
+                            args.hidden_size, args.readout_start_ms, args.tau_syn_conv_ms)
     if args.conv_init == "arfa":
         load_arfa_conv(network, args.arfa_scale)
     if args.init_run is not None:

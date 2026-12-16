@@ -110,6 +110,7 @@ def main():
                             hidden=config.get("hidden", True),
                             tau_mem_ms=config.get("tau_mem_ms", TAU_MEM_MS),
                             tau_syn_ms=config.get("tau_syn_ms", TAU_SYN_MS),
+                            tau_syn_conv_ms=config.get("tau_syn_conv_ms"),
                             channels=config.get("channels", CHANNELS),
                             synapse=config.get("synapse", "exponential"),
                             subtract_reset=config.get("subtract_reset", False),

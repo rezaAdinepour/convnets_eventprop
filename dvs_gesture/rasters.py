@@ -41,7 +41,7 @@ RATE_BIN_MS = 20
 # run_config keys that are also arguments of build_network
 NETWORK_KEYS = ("downsample", "hidden", "tau_mem_ms", "tau_syn_ms", "channels", "synapse",
                 "subtract_reset", "readout", "readout_start_ms", "recurrent_weight_sd",
-                "adapt_beta", "adapt_tau_ms", "hidden_size")
+                "adapt_beta", "adapt_tau_ms", "hidden_size", "tau_syn_conv_ms")
 
 
 def input_spikes(spikes):

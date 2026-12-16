@@ -54,7 +54,7 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
                   synapse="exponential", subtract_reset=False, readout="avg_var_exp_weight",
                   input_channels=INPUT_SHAPE[2], recurrent_weight_sd=0.0,
                   adapt_beta=0.0, adapt_tau_ms=ADAPT_TAU_MS, hidden_size=HIDDEN_SIZE,
-                  readout_start_ms=None):
+                  readout_start_ms=None, tau_syn_conv_ms=None):
     def lif():
         return LeakyIntegrateFire(v_thresh=1.0, tau_mem=tau_mem_ms,
                                   relative_reset=subtract_reset)
@@ -72,8 +72,10 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
                                       "beta": adapt_beta},
                           var_vals={"v": 0.0, "a": 0.0})
 
-    def spiking_synapse():
-        return Delta() if synapse == "delta" else Exponential(tau_syn_ms)
+    def spiking_synapse(conv=False):
+        # tau_syn_conv_ms (if given) is the tau of the synapses into conv1-3 only
+        tau = tau_syn_conv_ms if conv and tau_syn_conv_ms is not None else tau_syn_ms
+        return Delta() if synapse == "delta" else Exponential(tau)
 
     def delay(name):
         # must not be constant, otherwise mlGeNN skips the delayed adjoints
@@ -93,17 +95,17 @@ def build_network(max_input_spikes_per_batch, delay_layers=(),
         InputLayer(SpikeInput(max_spikes=max_input_spikes_per_batch),
                    INPUT_SHAPE[:2] + (input_channels,), name="input")
         Layer(Conv2D(spiking_weights, c1, 5, conv_strides=2, **delay("conv1")),
-              lif(), synapse=spiking_synapse(), record_spikes=True, name="conv1",
+              lif(), synapse=spiking_synapse(conv=True), record_spikes=True, name="conv1",
               **layer_delay("conv1"))
         Layer(Conv2D(spiking_weights, c2, 3, conv_padding="same", **delay("conv2")),
-              lif(), synapse=spiking_synapse(), record_spikes=True, name="conv2",
+              lif(), synapse=spiking_synapse(conv=True), record_spikes=True, name="conv2",
               **layer_delay("conv2"))
         if downsample == "pool":
             conv3 = AvgPoolConv2D(spiking_weights, c3, 2, 3, conv_padding="same", sum=True,
                                   **delay("conv3"))
         else:
             conv3 = Conv2D(spiking_weights, c3, 3, conv_strides=2, **delay("conv3"))
-        Layer(conv3, lif(), synapse=spiking_synapse(), record_spikes=True, name="conv3",
+        Layer(conv3, lif(), synapse=spiking_synapse(conv=True), record_spikes=True, name="conv3",
               **layer_delay("conv3"))
         if hidden:
             if downsample != "stride":

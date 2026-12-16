@@ -3205,3 +3205,34 @@ Consequences: H2 stands (the hidden loss gradient is 15-23x too small against th
 H1 is now a lever candidate as well as a description: changes that make spike times move smoothly with the
 weights instead of spikes appearing and disappearing should raise EventProp's conv alignment. B2 (longer conv
 tau_syn) is the first such test, judged by this measure.
+
+### B2: longer synaptic time constant in the conv layers (`configs/tau_syn_conv.json`, `--tau-syn-conv-ms`)
+
+Idea (H1, B3): EventProp sees how spike times move with the weights, not spikes that appear or disappear. With a
+longer synaptic time constant the input current, and so the voltage, changes more slowly, so a small weight
+change shifts threshold crossings more smoothly and fewer spikes appear or vanish. That should raise the
+alignment of EventProp's conv gradients.
+
+`--tau-syn-conv-ms` (config `tau_syn_conv_ms`) sets the tau of the exponential synapses into conv1, conv2 and
+conv3; hidden and output keep `--tau-syn-ms` (5 ms). Unset, the network is as before. mlGeNN keeps a synapse
+model per connection, so EventProp uses the right tau for each. `gradient_check.py`, `evaluate.py`,
+`ensemble.py`, `our_rates.py`, `rasters.py` and the PyTorch model of `surrogate.py` (so `sg_gradient_check.py`)
+build the same network.
+
+Confound: a spike adds its weight to the synaptic current (GeNN `i + weight`), so the charge per spike is
+proportional to tau. At 10 and 20 ms the conv layers get 2x and 4x the drive at the start; the regulariser
+(upper limit at 100 spikes) and training can pull it back. If the conv rates rise a lot, a variant with the
+conv start weights scaled by 5/tau separates smoothing from drive.
+
+Steps on the workstation, against `regup_04-06_seed1` (workstation, last 20 epochs 83.5%; train spikes per
+neuron conv1/conv2/conv3/hidden 10.6/9.3/26.6/101.9 at epoch 0, 15.3/18.4/40.1/91.1 at epoch 19):
+
+1. 2-epoch smoke of `tsc20_04-06_seed1`: runs, conv rates at epoch 0 higher than in `regup`, no silent layer.
+2. `tsc10_04-06_seed1` and `tsc20_04-06_seed1`, 100 epochs (paired with `regup_04-06_seed1`, same machine).
+3. Gradient check at epochs 19 and 99 of both, and of `regup_04-06_seed1` at epoch 19 (the epoch-99 one exists).
+   Judged by the conv alignment at the 1% step (`regup`: conv1/conv2/conv3 0.15/0.20/0.78 in B3).
+
+Reading, set before the runs: a tau that raises the conv1-conv2 alignment clearly (above about 0.5) and does not
+lose accuracy goes to screening on Artemis (the other 6 runs of the config, against the A40 `regup` references);
+promotion to `cv8` by the +2 recordings rule. If the alignment rises but accuracy does not, H1 is the wrong
+lever for accuracy. If the alignment does not rise, smoothing in time is not what EventProp lacks.
