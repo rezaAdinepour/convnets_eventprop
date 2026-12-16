@@ -3044,8 +3044,9 @@ seed 1 from the reproduction now running and seed 2 to be run with the first scr
 ### Steps
 
 1. B1 (workstation, now, no code change): gradient check on fold 4-6 for three networks: `cv_04-06`
-   (two-sided regulariser), `regup_04-06_seed1`, and `sg_04-06_seed1_epconv` (conv weights from the
-   surrogate-gradient run, hidden and output by EventProp). Does `regup` change the conv gradients? Are
+   (two-sided regulariser), `regup_04-06_seed1`, and `sg_04-06_seed1_epconv` (conv weights of `cv_04-06`,
+   fixed, hidden and output trained by surrogate gradients; corrected 16 Dec, this was first written the
+   other way round: the run with surrogate conv weights is `sgconv_04-06_seed1`). Does `regup` change the conv gradients? Are
    EventProp's conv gradients better at the good conv weights of the surrogate network? Is the hidden gradient
    still 20x small?
 2. B2 (workstation): `--tau-syn-conv-ms` (tau_syn of the conv layers only; now 5 ms for all) and a config with
@@ -3065,12 +3066,13 @@ Order: B1 tonight while A runs; B2 and the C1 configs tomorrow morning; C1 as so
 ### B1 result: gradient checks on fold 4-6 (16 Dec)
 
 `gradient_check.py`, epoch 99, 128 training recordings, no regulariser, steps 0.3/1/3% of the weight norm:
-`cv_04-06` (two-sided regulariser), `regup_04-06_seed1`, `sg_04-06_seed1_epconv` (conv weights of the
-surrogate-gradient run, hidden and output by EventProp). Loss as mlGeNN records it in all three.
+`cv_04-06` (two-sided regulariser), `regup_04-06_seed1`, `sg_04-06_seed1_epconv` (the conv weights of
+`cv_04-06`, fixed, with hidden and output trained by surrogate gradients; corrected 16 Dec, first described
+the other way round). Loss as mlGeNN records it in all three.
 
 Finite difference / EventProp along the EventProp gradient (1 = right), steps 0.3 / 1 / 3%:
 
-| Layer | `cv_04-06` | `regup_04-06` | SG conv weights |
+| Layer | `cv_04-06` | `regup_04-06` | `epconv` |
 |---|---|---|---|
 | conv1 | 13.3 / 13.4 / 13.8 | 21.7 / 18.5 / 18.7 | 9.0 / -2.6 / 0.8 |
 | conv2 | 15.9 / 15.0 / -4.1 | 27.8 / 27.5 / 20.4 | 24.0 / 20.7 / 9.2 |
@@ -3083,7 +3085,7 @@ gradient divided by the ratio over random directions (both finite difference ove
 that is right in direction this is about 1, whatever its scale; the output layer gives 1.04, 1.02 and 0.95,
 so the measure works.
 
-| Layer | `cv_04-06` | `regup_04-06` | SG conv weights |
+| Layer | `cv_04-06` | `regup_04-06` | `epconv` |
 |---|---|---|---|
 | conv1 | 0.27 | 0.24 | -0.03 |
 | conv2 | 0.08 | 0.15 | 0.17 |
@@ -3100,9 +3102,10 @@ so the measure works.
   no slope, as expected when spikes appearing and disappearing carry most of the change. This is H1.
 * `regup` does not change the conv alignment (0.24/0.15/0.36 against 0.27/0.08/0.39) but improves hidden
   (0.63 against 0.36). Its gain came from where the conv weights go, not from better conv gradients.
-* At the good conv weights of the surrogate-gradient run EventProp's conv gradients are no better, rather
-  worse (conv1 changes sign with the step, alignment about 0). So EventProp cannot keep good conv features
-  because it does not see them; this fits `conv_from_sg` (the conv weights drift away and accuracy falls).
+* `epconv` has the same conv weights as `cv_04-06`, but hidden and output come from surrogate training.
+  There EventProp's conv gradients are worse still (conv1 changes sign with the step, alignment about 0).
+  (Corrected 16 Dec: this bullet first read `epconv` as the network with surrogate conv weights and concluded
+  that EventProp does not see good conv features. These runs do not test that; `sgconv_04-06_seed1` would.)
 * **For H2:** with the hidden loss gradient 23x too small in `regup`, the regulariser, added at full strength
   to the same gradient, acts about 20x stronger relative to the loss than its 5e-9 says. On the conv layers
   `regup` is in effect off (their rates, 14-40 spikes, are below the target of 100), so only the hidden
@@ -3136,3 +3139,69 @@ If the surrogate gradient is better aligned in the conv layers, it sees slope th
 fix is to be found in how EventProp treats spikes that appear or disappear. If it is not, the surrogate gradient
 is a biased direction that happens to train the conv layers better, and the question becomes which bias.
 Runs: `regup_04-06_seed1` and `sg_04-06_seed1_epconv` (gradient checks again, for `gradients.npz`).
+
+### B3 result: the surrogate gradient is better in scale, and better in direction only in its own network (16 Dec)
+
+`sg_gradient_check.py` on the two new gradient checks (their EventProp numbers repeat B1 to within GPU
+noise). Loss in PyTorch against mlGeNN: 0.18568 / 0.18603 (`regup`) and 0.08557 / 0.08539 (`epconv`), so the
+two forward passes agree. `epconv` = conv weights of `cv_04-06`, fixed, hidden and output by surrogate.
+
+Norm of the surrogate gradient over EventProp's, and their cosine:
+
+| Layer | `regup` ratio | `regup` cos | `epconv` ratio | `epconv` cos |
+|---|---|---|---|---|
+| conv1 | 925 | 0.11 | 520 | -0.26 |
+| conv2 | 594 | 0.23 | 616 | 0.18 |
+| conv3 | 275 | 0.64 | 295 | 0.32 |
+| hidden | 63 | 0.61 | 35 | 0.43 |
+| output | 1.10 | 1.00 | 1.11 | 1.00 |
+
+Finite difference / predicted along each method's own gradient (1 = right), steps 0.3 / 1%:
+
+| Layer | `regup` SG | `regup` EP | `epconv` SG | `epconv` EP |
+|---|---|---|---|---|
+| conv1 | 0.04 / 0.03 | 17.2 / 17.7 | 0.09 / 0.08 | 2.1 / -2.8 |
+| conv2 | 0.10 / 0.01 | 28.4 / 27.7 | 0.22 / 0.28 | 25.4 / 24.3 |
+| conv3 | 0.25 / 0.16 | 48.1 / 32.0 | 0.38 / -0.04 | 29.8 / 34.5 |
+| hidden | 0.50 / 0.44 | 23.8 / 23.3 | 0.65 / 0.69 | 14.9 / 14.2 |
+| output | 1.00 / 1.03 | 1.11 / 1.14 | 1.00 / 0.95 | 1.12 / 1.07 |
+
+Alignment (ratio along the gradient over the ratio for random directions; about 1 = right direction), SG / EP:
+
+| Layer | `regup` 0.3% | `regup` 1% | `epconv` 0.3% | `epconv` 1% |
+|---|---|---|---|---|
+| conv1 | 0.57 / 0.41 | 0.15 / 0.16 | 0.12 / 0.01 | **1.08 / -0.13** |
+| conv2 | 0.17 / 0.06 | 0.04 / 0.20 | 0.55 / 0.04 | **0.95 / 0.05** |
+| conv3 | 1.86 / 1.89 | 0.72 / 0.78 | 0.52 / 0.21 | -0.04 / 0.21 |
+| hidden | 0.39 / 0.28 | 0.61 / 0.48 | 1.24 / 0.90 | 0.71 / 0.46 |
+| output | 1.00 / 1.01 | 1.03 / 1.04 | 1.00 / 1.00 | 0.95 / 0.96 |
+
+Random directions at the 1% step, mean |slope|: finite difference / surrogate / EventProp:
+`regup` conv1 2.7e-3 / 1.4e-2 / 2.3e-5, hidden 2.5e-4 / 3.5e-4 / 5.2e-6; `epconv` conv2 1.2e-3 / 4.1e-3 /
+2.5e-6, conv3 2.0e-3 / 2.3e-3 / 1.2e-5, hidden 1.3e-4 / 1.4e-4 / 4.3e-6.
+
+* **Scale:** EventProp underestimates the real slope 14-48x below the output (conv1 of `epconv` unstable), the surrogate
+  gradient overestimates it 1.5-35x (most in conv1). In random directions the surrogate is within 1-5x of the
+  finite differences, EventProp 20-700x below. Neither is right in scale; the surrogate is much closer. Under
+  Adam the scale of a layer's gradient alone does not matter, but its balance with the regulariser does (H2).
+* **Direction, in the EventProp-trained network (`regup`):** both are equally weak in conv1 and conv2
+  (alignment 0.04-0.57) and equally good in conv3; hidden slightly better for the surrogate. There the surrogate
+  gradient sees no slope that EventProp misses.
+* **Direction, with hidden and output from surrogate training (`epconv`):** at the 1% step the surrogate
+  gradient is right in direction in conv1 and conv2 (1.08, 0.95) and EventProp is not (-0.13, 0.05), on the
+  same conv weights as `cv_04-06`, where EventProp had 0.27 and 0.08. The surrogate gradient is also better in
+  hidden (0.71-1.24 against 0.46-0.90). Here it does see slope that EventProp misses.
+* So the answer to B3 depends on the network state: in the state surrogate training produces, the conv slope
+  is readable and only the surrogate reads it; in the state EventProp training produces, neither reads it well.
+  This fits H1 (EventProp misses slope carried by spikes that appear or disappear) and suggests EventProp also
+  drives the network into a state where that slope dominates. Not shown: which property of the state matters
+  (the hidden layer fires in synchronous bands in `regup`, and the conv layers fire far less).
+* In conv1 the two gradients are nearly orthogonal (cos 0.11 and -0.26): the methods move conv1 in different
+  directions, not just by different amounts.
+* Limits: one fold, one seed, 128 recordings, 4 random directions; the alignment changes with the step
+  (`epconv` conv3: 0.52 at 0.3%, -0.04 at 1%), and at 3% nothing is linear any more.
+
+Consequences: H2 stands (the hidden loss gradient is 15-23x too small against the regulariser), C1 tests it.
+H1 is now a lever candidate as well as a description: changes that make spike times move smoothly with the
+weights instead of spikes appearing and disappearing should raise EventProp's conv alignment. B2 (longer conv
+tau_syn) is the first such test, judged by this measure.
