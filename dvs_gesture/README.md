@@ -119,7 +119,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | | |
 |---|---|
 | `base.json` | 16/16/8, batch 32, lr 0.012 (0.006 until stage 14): every config builds on it |
-| `best.json` | 24/24/16, batch 16, the spike regulariser on conv1-3 only above the target (`--reg-strength-conv 0 5e-9`, adopted 16 Dec 2026 over two seeds and eight folds): our best so far |
+| `best.json` | 24/24/16, 512 hidden neurons, batch 16, lr 0.012 with warmup and cosine, the spike regulariser on conv1-3 only above the target (`--reg-strength-conv 0 5e-9`, adopted 16 Dec 2026 over two seeds and eight folds): everything adopted so far |
 | `best_before_regup.json` | 24/24/16, batch 16, the regulariser on both sides in every layer: `best.json` until 16 Dec 2026. The configs written before then build on it, so they still run what they ran |
 | `final.json`, `final_width.json` | Both trained on all training subjects for 200 epochs, seeds 1-6 |
 | `final_hidden.json` | `final_width.json` with 512 hidden neurons, only if `hidden_512_fold2_seed2` confirms the gain |

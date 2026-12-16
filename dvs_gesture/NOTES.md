@@ -2884,3 +2884,10 @@ from untracked files. Mean of the last 20 epochs:
 it still runs exactly what it ran (this includes `cv8.json` and `final_400.json`, which Jamie is running at 200 and
 400 epochs). `final_regup_400.json` is `final_400.json` on the new `best.json`. The hidden layer stays at 256 in
 `best.json` itself; the configs set 512.
+
+`best.json` also sets 512 hidden neurons (adopted for the final models in the 512 test above, and used by every
+run since), so it now holds everything adopted: 24/24/16, 512 hidden, batch 16, lr 0.012 with 5 warmup epochs and
+cosine (`base.json`), and the upper-limit-only conv regulariser. `python run.py configs/best.json` trains that
+network on subjects 21-23 as validation. This is now on the main branch of the project,
+`feat/dvs-gesture-mlgenn3-core` (fast-forwarded from `feat/surrogate-control`). Jamie runs nothing, so the
+200- and 400-epoch runs (`cv8.json` at more epochs, `final_400.json`) are ours to run.

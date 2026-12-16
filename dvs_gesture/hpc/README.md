@@ -49,7 +49,7 @@ $ARTEMIS_WORK/slurm_logs             one log per job
 On Artemis (the repository is public, so no GitHub key is needed there):
 
 ```bash
-git clone -b feat/surrogate-control https://github.com/rezaAdinepour/convnets_eventprop.git ~/convnets_eventprop
+git clone -b feat/dvs-gesture-mlgenn3-core https://github.com/rezaAdinepour/convnets_eventprop.git ~/convnets_eventprop
 cd ~/convnets_eventprop/dvs_gesture
 source hpc/env.sh
 mkdir -p $ARTEMIS_WORK/slurm_logs

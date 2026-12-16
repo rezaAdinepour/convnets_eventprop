@@ -1,4 +1,5 @@
 {
   "base": "best_before_regup.json",
+  "hidden_size": 512,
   "reg_strength_conv": [0, 5e-9]
 }
