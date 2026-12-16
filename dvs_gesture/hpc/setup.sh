@@ -3,7 +3,8 @@
 #
 #     bash hpc/setup.sh
 #
-# Run it on the login node (pip needs the internet). It can be run again: what exists is kept,
+# Run it as a job (hpc/setup.sbatch): building PyGeNN needs more memory than the login node
+# allows. Once PyGeNN is installed it also runs on the login node. It can be run again: what exists is kept,
 # and pip only installs what is missing. Copy the two DVS Gesture archives to
 # $ARTEMIS_WORK/data/DVSGesture first (see hpc/README.md); they are checked and unpacked here.
 set -eo pipefail

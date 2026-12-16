@@ -9,6 +9,7 @@ the eight folds of a cross-validation run at the same time instead of one after 
 |---|---|---|
 | `env.sh` | Artemis | `source hpc/env.sh [surrogate]`: modules (Python 3.12.3, GCC 13.3, CUDA 12.4, git), `DVS_GESTURE_*` folders on Lustre, Python environment |
 | `setup.sh` | Artemis, once | Folders, both Python environments, checks and unpacks the data |
+| `setup.sbatch` | Artemis, once | Runs `setup.sh` as a job (building PyGeNN needs more memory than the login node has) |
 | `submit.sh` | Artemis | Every run of a config as its own GPU job (Slurm array) |
 | `job.sh` | Artemis | Any single command as a GPU job (e.g. `surrogate.py`, `ensemble.py`) |
 | `gpu.sbatch` | (used by the two above) | 1 A40, 8 CPUs, 32 GB, 12 h by default |
@@ -50,18 +51,23 @@ On Artemis (the repository is public, so no GitHub key is needed there):
 ```bash
 git clone -b feat/surrogate-control https://github.com/rezaAdinepour/convnets_eventprop.git ~/convnets_eventprop
 cd ~/convnets_eventprop/dvs_gesture
-bash hpc/setup.sh
+source hpc/env.sh
+mkdir -p $ARTEMIS_WORK/slurm_logs
+sbatch --chdir="$HOME/convnets_eventprop/dvs_gesture" --output="$ARTEMIS_WORK/slurm_logs/setup_%j.out" hpc/setup.sbatch
 ```
 
-The first `setup.sh` builds PyGeNN from source (a few minutes) and installs PyTorch. It says that
-the data is missing. Then copy the two archives from the workstation (about 3 GB), with the
+The first setup runs as a job on a compute node (16 CPUs, 64 GB): it builds PyGeNN from source,
+which on the login node is killed for lack of memory, and installs PyTorch. Follow it with
+`tail -f $ARTEMIS_WORK/slurm_logs/setup_*.out`; it takes about 10 to 20 minutes and ends saying
+that the data is missing. Then copy the two archives from the workstation (about 3 GB), with the
 Lustre path from above:
 
 ```bash
-rsync -avP /its/home/ra679/Research/Experiments/reference_data_verified_vdCGRkGx/DVSGesture/ibmGestureT*.tar.gz artemis:/mnt/lustre/users/DEPARTMENT/ra679/data/DVSGesture/
+rsync -avP /its/home/ra679/Research/Experiments/reference_data_verified_vdCGRkGx/DVSGesture/ibmGestureT*.tar.gz artemis:/mnt/lustre/users/inf/ra679/data/DVSGesture/
 ```
 
-and run `bash hpc/setup.sh` again on Artemis. It checks the archives against tonic's checksums and
+and run `bash hpc/setup.sh` again on Artemis (now on the login node: PyGeNN is already built).
+It checks the archives against tonic's checksums and
 unpacks them: 1077 training and 264 test recordings.
 
 To have the environment in every new shell:
@@ -157,3 +163,5 @@ ARTEMIS_WORK=/mnt/lustre/users/DEPARTMENT/ra679 bash hpc/fetch_results.sh regup_
 * `Unable to allocate resources`: the request exceeds the partition's limits (`gpu`: 3 days).
 * `nvcc` or `make` not found while GeNN builds the model: check `module list` in the job log
   and `echo $CUDA_PATH`.
+* `g++: fatal error: Killed signal terminated program cc1plus` while pip builds PyGeNN: it ran
+  on the login node, which has too little memory for the build; use `hpc/setup.sbatch`.
