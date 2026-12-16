@@ -24,7 +24,8 @@ job_cache=$shared_cache/jobs/${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}_${SLURM_ARRAY_
 private_cache() {  # private_cache FOLDER: make it and link the shared encoded files into it
     mkdir -p "$1"
     for file in "$shared_cache"/*.npz; do
-        [ -e "$file" ] && ln -sfn "$file" "$1/"
+        # name the link itself: with -n, "ln -sfn FILE DIR/" refuses to write into DIR
+        [ -e "$file" ] && ln -sfn "$file" "$1/$(basename "$file")"
     done
     return 0
 }
