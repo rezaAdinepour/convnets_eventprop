@@ -1,0 +1,13 @@
+{
+  "base": "best.json",
+  "runs": {
+    "glim1000_04-06_seed1": {"grad_limit": 1000, "val_subjects": [4, 5, 6], "seed": 1},
+    "glim1000_04-06_seed2": {"grad_limit": 1000, "val_subjects": [4, 5, 6], "seed": 2},
+    "glim1000_10-12_seed1": {"grad_limit": 1000, "val_subjects": [10, 11, 12], "seed": 1},
+    "glim1000_10-12_seed2": {"grad_limit": 1000, "val_subjects": [10, 11, 12], "seed": 2},
+    "glim1e5_04-06_seed1": {"grad_limit": 100000, "val_subjects": [4, 5, 6], "seed": 1},
+    "glim1e5_04-06_seed2": {"grad_limit": 100000, "val_subjects": [4, 5, 6], "seed": 2},
+    "glim1e5_10-12_seed1": {"grad_limit": 100000, "val_subjects": [10, 11, 12], "seed": 1},
+    "glim1e5_10-12_seed2": {"grad_limit": 100000, "val_subjects": [10, 11, 12], "seed": 2}
+  }
+}

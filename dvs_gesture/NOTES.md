@@ -3328,3 +3328,18 @@ gradients but a worse network, and H1 is not the lever for accuracy.
   they train worse. Smoothing in time is not what EventProp lacks here, so this branch of H1 is closed. What
   B3 showed (the surrogate gradient reads the conv slope only in the state surrogate training produces) stays
   unexplained.
+
+### C2: the adjoint clamp (`configs/grad_limit.json`, Artemis, queued 16 Dec night)
+
+Why: in B1 the clamp at `grad_limit` 200 changes EventProp's conv gradients a lot (`regup`, fold 4-6: cos between
+the clamped and the unclamped gradient 0.68 / 0.39 / 0.71 for conv1 / conv2 / conv3, and the norm 3-4x smaller).
+The 22 Nov test found the clamp did not bind, but that was another network (whole trials, older settings). In
+`regup` the per-layer limits do not collapse (conv1 6.5e-6 at epoch 0, 2.9e-6 at epoch 99; zero fractions of
+lambda_V 0.69 / 0.68 / 0.57 / 0.04 at epoch 99), so this is about which jumps are clamped, not about layers
+that stop learning.
+
+Runs: `best.json` with `grad_limit` 1000 (5x looser) and 1e5 (practically off; mlGeNN has no "off"), folds 4-6
+and 10-12, seeds 1 and 2, 2 runs per GPU. References: the A40 `regup` runs (seed 1 reproduction, and
+`regup_04-06_seed2`, `regup_10-12_seed2`). A setting passes with a mean paired gain of at least +2 recordings
+over its 4 pairs; then `cv8` with 2 seeds. Also watched: train loss (a loose clamp could destabilise), the
+conv rates and `adjoint_limits.csv`.
