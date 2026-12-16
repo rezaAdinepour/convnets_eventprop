@@ -2974,3 +2974,31 @@ across neurons:
   better on the same network, mostly in the conv layers) remains the learning rule.
 * Not the same neuron: their LIF has delta synapses, tau 14 ms and reset by subtraction, ours exponential
   synapses, tau 50 ms (tau_syn 5 ms) and reset to zero, so equal rates would not mean equal behaviour anyway.
+
+### Our network on the same figures (`our_rates.py`, `rasters.py` with the `regup` runs)
+
+`our_rates.py` on `regup_21-23` and `regup_01-03` (epoch 99) reproduces the logged validation exactly (131/143,
+142/153) and the rates of `spikes.csv` to two decimals. `reference_rates.py` was run again with our neurons
+(`Experiments/reference_rates_21-23_v2`, `_01-03_v2`; the reference numbers are identical to the first run).
+`rasters.py` drew the 16 example recordings with the `regup` runs (`Experiments/rasters_regup`; 10 of 16 called
+right, the examples were picked with the older `cosine_lr_0.012` runs).
+
+* **Histograms (log scale): ours sits about one decade lower in every conv layer**, with a similar shape
+  (median conv1 2.3 Hz against 14-18, conv2 3.0 against 18-25, conv3 9.0 against 64-69, subjects 21-23). In hidden
+  ours is one narrow peak at 24 Hz (half of all neurons within 2 Hz of it); theirs spreads from below 1 Hz to
+  1000 Hz around a similar median (25-34 Hz).
+* **The input does not explain the factor 10.** Recording by recording (7 examples of subjects 21-23), our
+  EvDownsampling input has 42-63% of their events per second, but conv1 fires 8-10 times less (for example
+  14,400 against 23,000 input events/s, conv1 3.4 against 29.6 Hz). Per input event their conv1 fires about 5
+  times more than ours.
+* **The hidden layers work differently.** In our rasters the whole hidden layer switches on and off together,
+  in vertical bands that follow the rhythm of the gesture; every neuron fires at about the same rate. Theirs
+  is sparse and selective: most neurons fire in short bursts of their own, a few fire at nearly every step.
+  So our hidden code is homogeneous (the two-sided regulariser holds every neuron near 100 spikes per trial)
+  and theirs is diverse. Whether that matters for accuracy is open: removing the regulariser spread our
+  hidden rates (1-307 spikes) but did not help (`reg_off`, -9.7 and +3.7 recordings), and the upper-limit-only
+  hidden regulariser silenced conv3.
+* **Output:** theirs decides by spike rate (true class about 800 Hz, others about 300 Hz); ours by the
+  readout voltage. On its own validation ours is mostly very sure when right (softmax margin near 1), but
+  some of its errors are sure too (margins 0.7-0.9 on subjects 21-23), which the earlier `cosine_lr_0.012`
+  runs rarely showed (3 of 53 errors above 0.8).
