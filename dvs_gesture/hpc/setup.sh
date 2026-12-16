@@ -3,10 +3,12 @@
 #
 #     bash hpc/setup.sh
 #
-# Run it as a job (hpc/setup.sbatch): building PyGeNN needs more memory than the login node
-# allows. Once PyGeNN is installed it also runs on the login node. It can be run again: what exists is kept,
-# and pip only installs what is missing. Copy the two DVS Gesture archives to
-# $ARTEMIS_WORK/data/DVSGesture first (see hpc/README.md); they are checked and unpacked here.
+# The first time, run it as a job (hpc/setup.sbatch): building PyGeNN needs more memory than the
+# login node allows. It can be run again, also on the login node: an environment whose imports
+# already work is left alone (pip would rebuild PyGeNN otherwise), and the data is only unpacked
+# once. Copy the two DVS Gesture archives to $ARTEMIS_WORK/data/DVSGesture (see hpc/README.md);
+# they are checked and unpacked here. To rebuild an environment, delete its folder in
+# $ARTEMIS_WORK/venvs first.
 set -eo pipefail
 
 HPC_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -20,22 +22,30 @@ BASE_PYTHON=$EBROOTPYTHON/bin/python3
 echo "=== EventProp environment ($ARTEMIS_WORK/venvs/eventprop)"
 [ -d "$ARTEMIS_WORK/venvs/eventprop" ] || "$BASE_PYTHON" -m venv "$ARTEMIS_WORK/venvs/eventprop"
 PIP="$ARTEMIS_WORK/venvs/eventprop/bin/pip"
-"$PIP" install --upgrade pip
-# PyGeNN is built from source here, against CUDA_PATH; ml_genn comes from GitHub at a fixed commit
-# tonic 1.5.0 declares numpy<2 but runs with numpy 2.5.5, as on the workstation, so pip cannot
-# resolve it together with the rest: install everything else first, then tonic without its
-# dependencies, then those dependencies (all at the workstation's versions)
-grep -v -i '^tonic' "$DVS_ROOT/requirements.txt" > "$ARTEMIS_WORK/venvs/requirements-without-tonic.txt"
-"$PIP" install -r "$ARTEMIS_WORK/venvs/requirements-without-tonic.txt" -c "$HPC_DIR/constraints-eventprop.txt"
-"$PIP" install --no-deps "$(grep -i '^tonic' "$DVS_ROOT/requirements.txt")"
-"$PIP" install h5py importRosbag typing_extensions librosa pbr expelliarmus -c "$HPC_DIR/constraints-eventprop.txt"
+if "$ARTEMIS_WORK/venvs/eventprop/bin/python" -c "import pygenn, ml_genn, tonic, matplotlib" 2> /dev/null; then
+    echo "already installed, left as it is"
+else
+    "$PIP" install --upgrade pip
+    # PyGeNN is built from source here, against CUDA_PATH; ml_genn comes from GitHub at a fixed commit.
+    # tonic 1.5.0 declares numpy<2 but runs with numpy 2.5.5, as on the workstation, so pip cannot
+    # resolve it together with the rest: install everything else first, then tonic without its
+    # dependencies, then those dependencies (all at the workstation's versions)
+    grep -v -i '^tonic' "$DVS_ROOT/requirements.txt" > "$ARTEMIS_WORK/venvs/requirements-without-tonic.txt"
+    "$PIP" install -r "$ARTEMIS_WORK/venvs/requirements-without-tonic.txt" -c "$HPC_DIR/constraints-eventprop.txt"
+    "$PIP" install --no-deps "$(grep -i '^tonic' "$DVS_ROOT/requirements.txt")"
+    "$PIP" install h5py importRosbag typing_extensions librosa pbr expelliarmus -c "$HPC_DIR/constraints-eventprop.txt"
+fi
 "$ARTEMIS_WORK/venvs/eventprop/bin/python" -c "import pygenn, ml_genn, tonic, matplotlib; print('EventProp environment: imports work')"
 "$PIP" list 2> /dev/null | grep -i -E "^(pygenn|ml.genn|numpy|scipy|tonic|matplotlib) "
 
 echo "=== Surrogate-gradient environment ($ARTEMIS_WORK/venvs/surrogate)"
 [ -d "$ARTEMIS_WORK/venvs/surrogate" ] || "$BASE_PYTHON" -m venv "$ARTEMIS_WORK/venvs/surrogate"
-"$ARTEMIS_WORK/venvs/surrogate/bin/pip" install --upgrade pip
-"$ARTEMIS_WORK/venvs/surrogate/bin/pip" install -r "$HPC_DIR/requirements-surrogate.txt"
+if "$ARTEMIS_WORK/venvs/surrogate/bin/python" -c "import torch" 2> /dev/null; then
+    echo "already installed, left as it is"
+else
+    "$ARTEMIS_WORK/venvs/surrogate/bin/pip" install --upgrade pip
+    "$ARTEMIS_WORK/venvs/surrogate/bin/pip" install -r "$HPC_DIR/requirements-surrogate.txt"
+fi
 "$ARTEMIS_WORK/venvs/surrogate/bin/python" -c "import torch; print('torch', torch.__version__, 'CUDA', torch.version.cuda)"
 
 echo "=== Data ($DVS_GESTURE_DATA/DVSGesture)"
