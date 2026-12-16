@@ -2933,3 +2933,43 @@ about 6 s, and our 4 s trials compare), over the whole recording and over the fi
 Their network was trained on all training subjects, so on subjects 21-23 and 1-3 its rates are fine to
 compare but its accuracy and margins are not held out. The test set would be, and is not used without
 permission (`--test`).
+
+### Result: the reference network runs about 10x higher in the conv layers
+
+Runs `Experiments/reference_rates_21-23` (with the 16 example recordings) and `reference_rates_01-03`, both
+checkpoints; ours: `20261215_074216_regup_21-23` and `20261215_012950_regup_01-03`, last epoch, validation.
+Spikes per neuron per second over the first 4 s (the whole recordings give the same within 2%); mean (median)
+across neurons:
+
+| Layer | PTQ, 21-23 | QAT, 21-23 | ours, 21-23 | PTQ, 1-3 | QAT, 1-3 | ours, 1-3 |
+|---|---|---|---|---|---|---|
+| conv1 | 31.3 (18.4) | 24.3 (13.9) | 3.3 | 50.9 (31.7) | 37.7 (21.4) | 5.1 |
+| conv2 | 40.2 (17.5) | 52.6 (25.3) | 3.9 | 57.2 (24.1) | 75.4 (34.2) | 5.4 |
+| conv3 | 97.6 (63.9) | 102.7 (69.2) | 9.4 | 123.6 (78.8) | 126.1 (83.9) | 11.6 |
+| hidden | 67.0 (34.4) | 49.8 (25.3) | 23.8 | 65.1 (31.2) | 49.4 (22.7) | 27.1 |
+| output | 324.9 | 325.7 | (not spiking) | 333.5 | 331.5 | |
+
+* **Conv layers: 7-13 times our rates**, with both checkpoints and on both folds (conv1 31-51 Hz against 3-5,
+  conv3 98-126 against 9-12). The hidden layer is only 2-3 times ours in the mean, and its median (23-34 Hz) is
+  close to ours (24-27): its mean is pulled up by about ten of the 256 neurons that fire at 600-1000 Hz, i.e.
+  at nearly every 1 ms step.
+* **Much wider spread.** Their sd across neurons is larger than the mean in every spiking layer (conv1 38 Hz at
+  a mean of 31); ours is about the mean in conv1-2, half of it in conv3 and a tenth in hidden (23.8 +- 2.4 Hz),
+  where our regulariser holds every neuron near the target. Theirs has no regulariser.
+* **Dead channels in their network.** PTQ: 12.5-13% of conv2 and conv3 silent on every recording, which is two
+  whole channels of conv2 (2 and 10 in the rasters) and one of conv3 (6). QAT: the same two in conv2, conv3
+  only 2%. Ours: 3-7% silent in conv1, 0-3% elsewhere.
+* **The input is denser too**: 30,000 events/s on subjects 21-23 and 56,000 on 1-3 (count frames, several
+  events per pixel and ms add up); EvDownsampling passes about 43% of the raw events (polarity check), at most
+  one spike per pixel and ms. Both networks fire more on the denser fold 1-3, by about the same factor.
+* **Their output decides by rate.** The true class fires at about 800 Hz (6,000 spikes in a 7.4 s recording),
+  the best other one at about 300 Hz (2,300), the 80% / 20% targets of their `mse_count_loss`; the margin
+  (first - second) / first is about 0.6. Accuracy 98-100% here, but these recordings were in their training
+  set, so it says nothing about generalisation.
+* What it means for us: the reference network works in a regime about ten times busier than ours in the conv
+  layers. We have tried that regime with EventProp twice and it was worse each time: target 200 (all layers
+  2x, -3 and -15 points) and Thomas's high-rate test (all layers 10-20x, 54% against 84% validation). So the
+  rate gap is a property of their solution, not something to copy; the gap in accuracy (surrogate 5-13 points
+  better on the same network, mostly in the conv layers) remains the learning rule.
+* Not the same neuron: their LIF has delta synapses, tau 14 ms and reset by subtraction, ours exponential
+  synapses, tau 50 ms (tau_syn 5 ms) and reset to zero, so equal rates would not mean equal behaviour anyway.
