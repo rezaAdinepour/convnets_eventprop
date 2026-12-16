@@ -3095,8 +3095,8 @@ so the measure works.
   and fairly steadily at the small steps (conv1 of `cv_04-06`: 13.3, 13.4, 13.8). The output is right. So the
   4 Dec finding for hidden (18-20x) holds for the conv layers too at these weights; the 4 Dec network
   (`width_24`, 256 hidden, lr 0.006) had no stable conv ratio at all.
-* **The direction is only weakly right in the conv layers** (alignment 0.1-0.4) and better in hidden
-  (0.4-0.6): most of how the loss changes with the conv weights lies in directions where EventProp sees almost
+* **The direction is only weakly right in the conv layers** (alignment about 0-0.4) and somewhat better in hidden
+  (0.2-0.6): most of how the loss changes with the conv weights lies in directions where EventProp sees almost
   no slope, as expected when spikes appearing and disappearing carry most of the change. This is H1.
 * `regup` does not change the conv alignment (0.24/0.15/0.36 against 0.27/0.08/0.39) but improves hidden
   (0.63 against 0.36). Its gain came from where the conv weights go, not from better conv gradients.
@@ -3112,3 +3112,12 @@ Consequences for the plan: H2 (C1, weaker hidden regulariser) is supported and g
 a description but not yet as a lever; a longer conv tau_syn (B2) is still worth a check. New diagnostic B3:
 the surrogate gradient on the same weights against the same finite differences (does it point closer to the
 real slope, or just elsewhere?), with the PyTorch model of `surrogate.py`, whose forward pass matches mlGeNN.
+
+### C1: weaker hidden regulariser (`configs/hidden_reg_weak.json`, Artemis)
+
+`best.json` with `reg_strength` 1e-9 or 2e-10 on both sides; `reg_strength_conv` stays [0, 5e-9], so only the
+hidden layer changes. Folds 4-6 and 10-12, seeds 1 and 2: 8 runs. References on the A40: `regup_04-06_seed1`
+and `regup_10-12` (reproduction) and `regup_04-06_seed2`, `regup_10-12_seed2` (`regup_cv8_seed2.json`, run with
+this wave). A strength passes if its mean paired gain over the 4 pairs is at least +2 recordings; then all 8
+folds with 2 seeds. Also watched: conv3 must not go silent (it did with the upper-only hidden regulariser), and
+the hidden spread should widen.
