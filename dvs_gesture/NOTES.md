@@ -3002,3 +3002,62 @@ right, the examples were picked with the older `cosine_lr_0.012` runs).
   readout voltage. On its own validation ours is mostly very sure when right (softmax margin near 1), but
   some of its errors are sure too (margins 0.7-0.9 on subjects 21-23), which the earlier `cosine_lr_0.012`
   runs rarely showed (3 of 53 errors above 0.8).
+
+## Plan from 16 Dec: why EventProp trains the conv layers badly, with Artemis and the workstation
+
+What is known. The same network with surrogate gradients reaches 93-98% where EventProp gets 80-94% (folds
+4-6, 10-12, 21-23), and fits the training set far worse (86-89% against 98%). About three quarters of the gap is
+in the conv layers (layer test). The gradient check (4 Dec) found EventProp's conv gradients unrelated to finite
+differences (spike creation and deletion, Nowotny et al. 2022), the hidden gradient right in direction but
+18-20x too small, the output gradient right. Not the cause: silent neurons, higher rates (2x to 20x), conv lr
+(x0.1 to x3), adjoint clipping, input encoding, neuron model at the old settings. What helped: removing the
+upward pull of the conv regulariser (`regup`, +2.4 recordings over 16 pairs). The reference network runs its
+convs about 10x busier per input event and has a diverse hidden layer; ours is homogeneous.
+
+Two hypotheses follow, and both can be measured before long training:
+
+* **H1, conv gradients:** EventProp's conv gradient is mostly noise from spikes appearing and disappearing.
+  Anything that makes spike times move smoothly with the weights (longer synaptic time constant in the convs,
+  so the membrane crosses threshold less steeply) or averages the jumps (larger batch) should raise the
+  agreement with finite differences and then the fit.
+* **H2, hidden regulariser:** the hidden loss gradient is about 20x underestimated, while the regulariser is
+  added to the same gradient at full strength, so in effect the regulariser is about 20x stronger than meant.
+  That would explain the homogeneous hidden layer (every neuron at 24 +- 2 Hz) and part of the poor fit. A
+  weaker two-sided hidden regulariser keeps the lower part that keeps conv3 alive (the upper-only hidden test
+  silenced conv3) while letting the hidden neurons differ.
+
+Measures. The fit (train accuracy and loss) first, since the problem is underfitting; validation decides
+adoption with the usual rule (mean paired gain >= +2 recordings over the pairs, last 20 epochs). The gradient
+check (finite difference against EventProp per layer) is the fast proxy for H1.
+
+### Resources and tracks
+
+| Track | Where | What |
+|---|---|---|
+| A, decisions on length and the final models | Artemis | regup reproduction (running), then `cv8_long` (200/400 epochs, about 15 h with 2 runs per GPU), then the final models (all training subjects, 6 seeds, the chosen length) and their ensemble; test set once, only with permission |
+| B, diagnosis | workstation | gradient checks (minutes to an hour each), short training runs to set up candidates, analyses of finished runs |
+| C, screening | Artemis, after A's `cv8_long` or between its waves | each candidate on folds 4-6 and 10-12 (the hardest), seeds 1 and 2: 4 runs, one wave of the 4 GPUs (2 candidates per wave with 2 runs per GPU), against `regup` on the same machine; a candidate passing +2 recordings over its 4 pairs goes on to all 8 folds and 2 seeds |
+
+Pairs only within one machine; the A40 references for screening are the `regup` runs of folds 4-6 and 10-12,
+seed 1 from the reproduction now running and seed 2 to be run with the first screening wave.
+
+### Steps
+
+1. B1 (workstation, now, no code change): gradient check on fold 4-6 for three networks: `cv_04-06`
+   (two-sided regulariser), `regup_04-06_seed1`, and `sg_04-06_seed1_epconv` (conv weights from the
+   surrogate-gradient run, hidden and output by EventProp). Does `regup` change the conv gradients? Are
+   EventProp's conv gradients better at the good conv weights of the surrogate network? Is the hidden gradient
+   still 20x small?
+2. B2 (workstation): `--tau-syn-conv-ms` (tau_syn of the conv layers only; now 5 ms for all) and a config with
+   10 and 20 ms; 2-epoch smokes and a gradient check at epoch 20 against `regup` at epoch 20. If the conv
+   agreement rises, it goes to screening.
+3. C1 (Artemis, first screening wave): hidden regulariser 1e-9 and 2e-9 (two-sided; conv stays `regup`), and
+   the `regup` seed-2 references of folds 4-6 and 10-12.
+4. C2: the tau_syn candidate(s) from B2; batch 32 with `regup` if the check says averaging helps.
+5. Promotion: any candidate that passes goes to `cv8` with 2 seeds (16 runs, about 6 h on Artemis); adopted
+   by the rule, then into `best.json` and the final models.
+6. A (in parallel): `cv8_long` decides 100, 200 or 400 epochs; then the final models with everything adopted,
+   6 seeds, and their ensemble (the 6-seed ensemble gave +5 points on test before: 87.8% single, 92.8%
+   ensemble). The test set is used once, at the end, with permission.
+
+Order: B1 tonight while A runs; B2 and the C1 configs tomorrow morning; C1 as soon as GPUs are free.
