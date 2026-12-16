@@ -3274,3 +3274,33 @@ C1, interim at epochs 16-19 (fold 10-12; fold 4-6 was still encoding, 2 runs per
 each): with 2e-10 the hidden spread widens (sd 14-18 spikes against 6-8 in `regup`) but conv3 drops to 12-16
 spikes per neuron (`regup` 34-36), the start of what silenced conv3 with the upper-only hidden regulariser.
 1e-9 stays close to `regup` (hidden sd 8-9, conv3 27-30). To watch to the end.
+
+### B2 result: a longer conv tau_syn trains worse (16 Dec)
+
+Runs `20261216_195919_tsc10_04-06_seed1` and `20261216_210231_tsc20_04-06_seed1` (workstation, commit
+8fa3cf6), against `regup_04-06_seed1` (workstation). Mean of the last 20 epochs:
+
+| Conv tau_syn | Validation | Paired (recordings) | Train (augmented) | Train loss |
+|---|---|---|---|---|
+| 5 ms (`regup`) | 83.5% | | 89.0% | 0.388 |
+| 10 ms | 79.7% | -6.0 | 86.4% | 0.448 |
+| 20 ms | 77.9% | -8.7 | 81.7% | 0.567 |
+
+Train loss at epochs 4 / 19 / 49: `regup` 1.23 / 0.76 / 0.47, 10 ms 1.39 / 0.78 / 0.49, 20 ms 1.63 / 0.81 / 0.66.
+
+* Both are clearly worse, more so with the longer tau, and the network fits the training set less well too:
+  the change makes training harder, not just generalisation.
+* The start transient is real but short: at epoch 0 the train spikes per neuron are 22/41/183/524 (10 ms) and
+  45/141/509/863 (20 ms) in conv1/conv2/conv3/hidden, against 11/9/27/102; the 20 ms run has an infinite train
+  loss at epoch 0. By epoch 4 the rates are near `regup`, and at epoch 19 the train losses are close (0.76,
+  0.78, 0.81). The gap opens later (epoch 49: 0.47 against 0.66 at 20 ms), so the extra start drive (and
+  the large early gradients in Adam's second moment, which decays over about 17 epochs) does not explain it
+  well. The weight-scaled variant is therefore not worth a run.
+* Final rates are close to `regup` (conv3 41-43, hidden 94-96); the hidden spread is wider in the middle of
+  training (sd 14-24 at epoch 19, against 4).
+* One fold, one seed, but -6 and -8.7 recordings are well beyond the seed spread (about 2-3).
+
+Decision: B2 is rejected for accuracy; no Artemis screening. Open for H1: whether the longer tau raised the
+conv alignment at all. Gradient checks at epoch 99 of both runs answer this (compare `regup` at epoch 99 in
+B1/B3: conv1/conv2/conv3 0.15/0.20/0.78 at 1%); if it rose, smoother conv dynamics give EventProp better
+gradients but a worse network, and H1 is not the lever for accuracy.
