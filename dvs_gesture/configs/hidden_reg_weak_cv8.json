@@ -1,0 +1,18 @@
+{
+  "base": "best.json",
+  "reg_strength": [1e-9, 1e-9],
+  "runs": {
+    "hreg1e-9_01-03_seed1": {"val_subjects": [1, 2, 3], "seed": 1},
+    "hreg1e-9_01-03_seed2": {"val_subjects": [1, 2, 3], "seed": 2},
+    "hreg1e-9_07-09_seed1": {"val_subjects": [7, 8, 9], "seed": 1},
+    "hreg1e-9_07-09_seed2": {"val_subjects": [7, 8, 9], "seed": 2},
+    "hreg1e-9_13-15_seed1": {"val_subjects": [13, 14, 15], "seed": 1},
+    "hreg1e-9_13-15_seed2": {"val_subjects": [13, 14, 15], "seed": 2},
+    "hreg1e-9_16-18_seed1": {"val_subjects": [16, 17, 18], "seed": 1},
+    "hreg1e-9_16-18_seed2": {"val_subjects": [16, 17, 18], "seed": 2},
+    "hreg1e-9_19-20_seed1": {"val_subjects": [19, 20], "seed": 1},
+    "hreg1e-9_19-20_seed2": {"val_subjects": [19, 20], "seed": 2},
+    "hreg1e-9_21-23_seed1": {"val_subjects": [21, 22, 23], "seed": 1},
+    "hreg1e-9_21-23_seed2": {"val_subjects": [21, 22, 23], "seed": 2}
+  }
+}

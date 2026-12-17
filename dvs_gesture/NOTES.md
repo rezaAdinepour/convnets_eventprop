@@ -3343,3 +3343,102 @@ and 10-12, seeds 1 and 2, 2 runs per GPU. References: the A40 `regup` runs (seed
 `regup_04-06_seed2`, `regup_10-12_seed2`). A setting passes with a mean paired gain of at least +2 recordings
 over its 4 pairs; then `cv8` with 2 seeds. Also watched: train loss (a loose clamp could destabilise), the
 conv rates and `adjoint_limits.csv`.
+
+## Results of 17 Dec (Artemis wave of 16 Dec, sgconv check on the workstation)
+
+### C1 result: a hidden regulariser of 1e-9 gains +4.8 recordings; 2e-10 silences conv3
+
+All 10 runs at commit 61dacac on the A40 with clean trees: the 8 `hidden_reg_weak.json` runs and the two seed-2
+references `regup_04-06_seed2` and `regup_10-12_seed2` (`regup_cv8_seed2.json`). The seed-1 references are
+`regup_04-06_seed1` (e2d2a43) and `regup_10-12` (807f82b); nothing in the training code changed between these
+commits. Each C1 run differs from its reference only in `reg_strength` (and the seed for seed 2). Validation, mean
+of the last 20 epochs (recordings in brackets: paired gain over `regup` with the same fold and seed):
+
+| Fold, seed | `regup` | 1e-9 | 2e-10 | Train: `regup` / 1e-9 / 2e-10 |
+|---|---|---|---|---|
+| 4-6, 1 | 81.6% | 82.0% (+0.6) | 80.6% (-1.6) | 88.4% / 91.7% / 90.9% |
+| 4-6, 2 | 81.5% | 85.7% (+6.4) | 81.6% (+0.2) | 88.4% / 91.5% / 91.9% |
+| 10-12, 1 | 79.1% | 86.2% (+7.1) | 80.7% (+1.6) | 89.5% / 92.9% / 92.8% |
+| 10-12, 2 | 76.7% | 82.1% (+5.4) | 86.6% (+9.9) | 89.2% / 90.2% / 91.9% |
+| **Mean gain** | | **+4.8** | **+2.5** | |
+
+(Train: last epoch. Train loss at epoch 99: `regup` 0.37-0.40, 1e-9 0.27-0.32, 2e-10 0.27-0.35.)
+
+Spike rates on the training data at epoch 99 (mean per neuron; hidden: sd across neurons):
+
+| | conv1 | conv2 | conv3 | hidden (sd) |
+|---|---|---|---|---|
+| `regup` (4 runs) | 14-15 | 16-18 | 39-41 | 95-96 (1.9-2.1) |
+| 1e-9 | 13-14 | 14-16 | 32-33 | 95-96 (2.7-3.0) |
+| 2e-10 | 10-11 | 10-11 | **10-17** | 95-96 (7.0-8.4) |
+
+* 1e-9 passes the rule clearly: +4.8 recordings over the 4 pairs, all four positive, training 1.0-3.4 points
+  higher and the train loss 0.06-0.12 lower. It is the first change since `regup` that attacks the underfit
+  directly, and it supports H2: with 5e-9 the regulariser, not the loss, holds the hidden layer.
+* 2e-10 passes the +2 by the mean (+2.5), but only through one pair (+9.9); the other three are -1.6, +0.2 and
+  +1.6. Its conv layers all slow down and conv3 falls to 10-17 spikes per neuron (a quarter of `regup`), the path
+  that silenced conv3 with the upper-only hidden regulariser. Not promoted: weaker than 1e-9 and less stable.
+* Why conv3 slows when the hidden regulariser weakens is open: the regulariser's gradient on the hidden layer
+  also reaches conv3 through the hidden weights, and its upward push (hidden neurons below the target) may be
+  what kept conv3 busy.
+* Next: 1e-9 on all 8 folds with 2 seeds (`configs/hidden_reg_weak_cv8.json`, 12 runs; folds 4-6 and 10-12
+  are the runs above), against `regup` on the A40: seed 1 from `regup_cv8.json` + `regup_04-06_seed1`, seed 2
+  needs the 6 missing folds of `regup_cv8_seed2.json` on the A40. Same rule: +2 recordings over the 16 pairs.
+
+### `regup` seed 2 on the A40 against the workstation
+
+| Fold | A40 | Workstation | A40 - workstation (recordings) |
+|---|---|---|---|
+| 4-6 | 81.5% | 83.6% | -3.2 |
+| 10-12 | 76.7% | 82.2% | -5.4 |
+
+Inside the spread of the seed-1 comparison (-5.6 to +3.1), but both negative again; with seed 1 the A40 was
+lower in 6 of 8 folds. Pairs stay within one machine. Conv and hidden rates match seed 1 (conv3 41, hidden 95-96).
+
+### Longer training, interim (`cv8_long.json`, 400 epochs)
+
+Commits 61dacac (6 runs) and 9455060 (folds 19-20 and 21-23; only `--tau-syn-conv-ms` was added in between,
+default off, so the network is the same). Against the 100-epoch `regup` on the A40, seed 1, last-20 validation:
+
+| Fold | 100 epochs | 400 epochs | Gain (recordings) | Train at the last epoch, 100 / 400 |
+|---|---|---|---|---|
+| 1-3 | 91.6% | 88.2% | -5.2 | 89.0% / 91.0% |
+| 4-6 | 81.6% | 84.2% | +3.9 | 88.4% / 92.2% |
+| 7-9 | 95.3% | 91.3% (epoch 356) | -5.9 | 89.5% / 90.7% |
+| 10-12 | 79.1% | 80.5% (epoch 362) | +1.4 | 89.5% / 90.2% |
+| 13-15 | 89.6% | 87.1% | -3.8 | 88.8% / 88.7% |
+| 16-18 | 85.4% | 83.6% | -2.6 | 89.1% / 91.5% |
+| 19-20 | 92.7% | 93.2% (epoch 357) | +0.5 | 89.8% / 92.3% |
+| 21-23 | 89.7% | 93.3% (epoch 333) | +5.2 | 87.4% / 88.7% |
+
+* Four folds finished: mean -1.9 recordings. All eight so far: -0.8. 400 epochs will almost certainly fail the
+  +2 rule. Training rises by only 0-4 points in four times the epochs, so the underfit is not a matter of
+  training time: the learning signal itself is the limit (see B1-B3).
+* The 200-epoch runs started on 17 Dec morning; the decision waits for them and for the last 400-epoch epochs.
+
+### B3 on the SG-conv network (`sgconv_04-06_seed1`, 17 Dec)
+
+`sg_gradient_check.py` on `gradient_check_20261216_224313_..._sgconv_04-06_seed1_epoch99`: conv weights from the
+surrogate-gradient run, fixed, hidden and output trained by EventProp. Loss 0.02159 (PyTorch) against 0.02111
+(mlGeNN). The EventProp numbers are for the unclamped gradient.
+
+| | conv1 | conv2 | conv3 | hidden | output |
+|---|---|---|---|---|---|
+| cos(SG, EP) / cos(SG, EP clamped) | -0.07 / 0.01 | 0.12 / -0.15 | 0.25 / 0.18 | 0.63 / 0.56 | 1.00 / 1.00 |
+| Alignment SG, step 0.3% / 1% | 0.15 / 0.53 | 0.93 / -1.00 | 0.96 / 0.91 | 0.71 / 1.49 | 1.00 / 1.05 |
+| Alignment EP, step 0.3% / 1% | 0.04 / 0.04 | 0.06 / 0.08 | 0.60 / 0.61 | 0.49 / 1.06 | 0.99 / 1.04 |
+| Random directions: SG / FD slope | 3.0x | 6.4x | 3.5x | 1.2x | 1.0x |
+| Random directions: FD / EP slope | 250x | 185x | 39x | 56x | 1.2x |
+
+(Random directions at step 0.3%. At 3% every layer is nonlinear and the numbers are not read.)
+
+* Even in a network whose conv features are good, EventProp's conv1 and conv2 gradients have practically no
+  relation to the real slope (alignment 0.04-0.08), with or without the clamp. Only conv3 is partly right (0.6).
+  So the conv failure is in the gradient, not only in the state EventProp training ends in.
+* The surrogate gradient reads conv3 and conv2 (at the small step) here, conv1 only weakly. With B3's `epconv` it
+  read conv1 and conv2; in `regup` none. Its direction in the conv layers depends on the state, its scale (3-6x
+  too large) does not.
+* EventProp's size is far too small in every layer behind the output: 39-250x in the conv layers, 56x in hidden.
+  Adam takes most of the scale out, but not the direction.
+* For C2 this predicts little: the clamp makes conv1 worse (cos with the unclamped gradient 0.056 in
+  `gradient_check.py`), but the unclamped conv1 gradient points nowhere either. C2 tests it anyway.
