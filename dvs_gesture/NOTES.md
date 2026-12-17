@@ -3465,14 +3465,18 @@ checkpoints): per-neuron rates, rasters, output readouts and conv density maps. 
 
 ### Decisions
 
-* Wrap up the training of this model in December. The FCCM paper uses the model we have; no further
-  architecture search.
+* Wrap up the training of this model in December; no further architecture search. Jamie's FCCM paper uses
+  the surrogate-gradient model of Arfa et al., not our EventProp model.
 * Train on the whole training set and evaluate on the test set, to know where we stand against the reference
   network. The final configuration is fixed first, from the runs now going (C1 promotion, `hidden_reg_ws`,
   `cv8_long` 200 epochs, C2). The earlier test result (87.8% single, 92.8% ensemble) is for the configuration
   before `regup` and C1.
 * Make a poster of the project, e.g. for the late-breaking session of NICE (hosted at Sussex): the final
   result and what we learned about training ConvNets with EventProp (the gradient checks).
+
+Plan after the meeting: do the work raised in this meeting (final configuration, full-training-set models and
+the test result, the analyses below), then close the training part of the project and move on to the
+comparison of our EventProp network with the network of Arfa et al. for the NICE poster.
 * Hardware work on FeNN starts early next year (see below).
 
 ### Analyses asked for
