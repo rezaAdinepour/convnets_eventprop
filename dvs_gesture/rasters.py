@@ -15,14 +15,19 @@ and for all of them:
   density_maps_<class>.png   spikes per pixel of input, conv1, conv2, conv3 (before pooling)
   summary.txt                spikes per layer, probability of the true class over time, and
                              when the final answer takes the lead for good
+
+--show N [N ...] also opens the rasters of examples N (the NN of the folder names; --show alone:
+all of them) in interactive windows, to zoom and pan with the toolbar, after all files are saved.
 """
 import argparse
 import csv
 import os
+import sys
 from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")
+if "--show" not in sys.argv:
+    matplotlib.use("Agg")  # no display needed; --show keeps the default, interactive backend
 import matplotlib.pyplot as plt
 import numpy as np
 from ml_genn.callbacks import SpikeRecorder, VarRecorder
@@ -75,18 +80,21 @@ def running_probabilities(voltage, trial_ms):
     return readout, softmax(readout)
 
 
-def save(fig, path, title):
+def save(fig, path, title, keep_open=False):
     fig.suptitle(title, fontsize=18)
     fig.tight_layout(rect=(0, 0, 1, 0.98))
     fig.savefig(path, dpi=130)
-    plt.close(fig)
+    if keep_open:
+        fig.canvas.manager.set_window_title(f"{path.parent.name}/{path.name}")
+    else:
+        plt.close(fig)
 
 
 def layer_axes(layers, height, sharex=True):
     return plt.subplots(len(layers), 1, figsize=(22, height * len(layers)), sharex=sharex)
 
 
-def plot_rasters(path, title, layers, end):
+def plot_rasters(path, title, layers, end, keep_open=False):
     height = 6.0
     fig, axes = layer_axes(layers, height)
     for ax, (name, (times, ids, shape)) in zip(axes, layers.items()):
@@ -109,7 +117,7 @@ def plot_rasters(path, title, layers, end):
                      fontsize=15, loc="left")
         ax.tick_params(labelsize=12, labelbottom=True)
     axes[-1].set_xlabel("time (s)", fontsize=14)
-    save(fig, path, title)
+    save(fig, path, title, keep_open)
 
 
 def plot_rates(path, title, layers, end):
@@ -207,12 +215,23 @@ def main():
     parser.add_argument("runs", nargs="+", metavar="WORK_DIR_NAME=RUN_DIR")
     parser.add_argument("--data", type=Path, default=DATA_DIR)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR / "rasters")
+    parser.add_argument("--show", type=int, nargs="*", default=None, metavar="N",
+                        help="open the rasters of these examples (none given: all) in windows")
     args = parser.parse_args()
     if not all("=" in r for r in args.runs):
         parser.error("give every run as WORK_DIR_NAME=RUN_DIR")
     run_dirs = {name: train_dir(d) for name, d in (r.split("=", 1) for r in args.runs)}
     with open(args.examples) as f:
         rows = list(csv.DictReader(f))
+    if args.show is not None:
+        shown = set(args.show) if args.show else set(range(len(rows)))
+        if shown - set(range(len(rows))):
+            parser.error(f"--show: the examples are numbered 0 to {len(rows) - 1}")
+        if matplotlib.get_backend().lower() == "agg":
+            parser.error("--show needs an interactive matplotlib backend (e.g. pip install PyQt6 "
+                         "in this environment) and a display")
+    else:
+        shown = set()
     missing = sorted({r["folder"] for r in rows} - set(run_dirs))
     if missing:
         parser.error(f"no run given for {', '.join(missing)}")
@@ -307,7 +326,7 @@ def main():
         folder = out / f"{n:02d}_{r['kind']}_{slug(r['true'])}_s{r['subject']}"
         folder.mkdir(exist_ok=True)
         end = timesteps * BIN_MS / 1000.0
-        plot_rasters(folder / "rasters.png", title, layers, end)
+        plot_rasters(folder / "rasters.png", title, layers, end, keep_open=n in shown)
         plot_rates(folder / "spike_rate.png", title, layers, end)
         plot_counts(folder / "spike_counts.png", title, layers)
         plot_output(folder / "output.png", title, voltage, probabilities, true, predicted, second,
@@ -328,6 +347,9 @@ def main():
     (out / "summary.txt").write_text(text + "\n")
     print(text)
     print(f"Figures in {out}")
+    if shown:
+        print(f"Showing the rasters of examples {sorted(shown)}; close the windows to finish")
+        plt.show()
 
 
 if __name__ == "__main__":
