@@ -3562,3 +3562,43 @@ In the reference environment:
 Then in `.venv`:
 
     python selectivity.py $DVS_GESTURE_RESULTS/our_rates_regup_21-23_v2/per_recording_counts.npz $DVS_GESTURE_RESULTS/reference_rates_21-23_v3/per_recording_counts_ptq_first4s.npz $DVS_GESTURE_RESULTS/reference_rates_21-23_v3/per_recording_counts_qat_first4s.npz --out $DVS_GESTURE_RESULTS/selectivity_regup_21-23
+
+### Selectivity result (17 Dec): the conv layers are like theirs, the hidden layer is not
+
+Runs as above (`Experiments/our_rates_regup_21-23_v2`, `reference_rates_21-23_v3` with `--batch-size 2`
+because the local training held 13 GiB of the GPU, `rasters_regup_sorted`, `selectivity_regup_21-23`). The
+reference rates repeat v2 exactly. Medians over neurons (or recordings), first 4 s, subjects 21-23; the
+reference numbers are on its training data.
+
+| layer | silent in a recording, ours / PTQ / QAT | dead | population sparseness | lifetime sparseness (shuffled) | eta squared |
+|---|---|---|---|---|---|
+| input | 69 / 65 / 65% | 12.3 / 1.0 / 1.0% | 0.91 / 0.91 / 0.91 | 0.72 / 0.74 / 0.74 | 0.25 / 0.24 / 0.24 |
+| conv1 | 71 / 55 / 54% | 7.5 / 1.4 / 1.3% | 0.90 / 0.89 / 0.91 | 0.73 / 0.71 / 0.71 | 0.28 / 0.33 / 0.30 |
+| conv2 | 68 / 54 / 46% | 2.5 / 12.9 / 12.6% | 0.89 / 0.90 / 0.87 | 0.71 / 0.69 / 0.67 | 0.27 / 0.32 / 0.35 |
+| conv3 | 45 / 32 / 24% | 0.1 / 12.5 / 2.0% | 0.75 / 0.79 / 0.77 | 0.53 / 0.56 / 0.55 | 0.30 / 0.40 / 0.33 |
+| hidden | **6** / 43 / 46% | 0 / 4.3 / 1.2% | **0.30** / 0.88 / 0.91 | **0.20 (0.04)** / 0.73 (0.25) / 0.76 (0.30) | 0.36 / 0.49 / 0.38 |
+| output | - / 0 / 0% | | - / 0.29 / 0.29 | - / 0.27 / 0.28 | - / 0.89 / 0.89 |
+
+Per conv channel (spikes summed over positions), eta squared: ours 0.50 / 0.45 / 0.40 (conv1-3), theirs 0.52-0.55
+in every conv layer. Shuffled eta squared is 0.07 everywhere, so all layers carry real gesture information.
+
+* **Conv layers: much the same as the reference.** Within one recording most conv neurons are silent (ours even
+  more: 68-71% against 46-55%), the spikes come from few neurons (sorted rasters: half of the spikes from 5-8%
+  of the conv1/conv2 neurons), and the gesture tuning (lifetime sparseness) is the same. We have fewer dead
+  neurons than they do (conv2/conv3: 2.5 / 0.1% against 12-13%). Only the per-channel gesture information
+  falls with depth in ours (0.50 to 0.40) and stays at 0.52-0.55 in theirs.
+* **Hidden layer: dense and hardly selective in ours.** Every hidden neuron fires in almost every recording
+  (6% silent against 43-46%), the spikes are spread evenly (population sparseness 0.30 against 0.88-0.91; in
+  the sorted raster half of the spikes come from 34% of the neurons), and a neuron's rate barely depends on the
+  gesture (lifetime sparseness 0.20 against 0.73-0.76). In theirs selectivity rises from conv3 to hidden; in ours
+  it falls.
+* **`tuning_hidden.png`: about 80% of our hidden neurons fire most for one of the four arm rotations, and
+  almost none for hand clapping or the hand waves.** Theirs have neurons for every gesture, silent for the
+  others. So our hidden rates mostly follow how much the arms move, and the classes are read from small
+  differences on top of that common drive. This fits the small margins and the confusions between gestures of
+  similar motion (air drums / hand clapping).
+* Candidate cause: the hidden regulariser. With target 100 spikes per 4 s, a lower and upper bound on every
+  neuron (per batch), it pins every hidden neuron near 25 Hz (median 23.8 Hz, sd 2.4). This fits C1: a weaker
+  hidden regulariser (1e-9) gained +4.8 recordings, and hidden sd rose from about 2 to 3 (7-8 at 2e-10).
+  Test without training: `our_rates.py` and `selectivity.py` on regup / 1e-9 / 2e-10 of the same fold (04-06
+  seed 1, Artemis): does hidden selectivity rise as the regulariser weakens, and with accuracy?

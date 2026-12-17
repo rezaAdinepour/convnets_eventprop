@@ -138,7 +138,9 @@ def fractions(v):
 
 def save(fig, path, title):
     fig.suptitle(title, fontsize=18)
-    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    # room for every line of the title
+    lines = title.count("\n") + 1
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.4 * lines / fig.get_figheight()))
     fig.savefig(path, dpi=130)
     plt.close(fig)
 
@@ -354,15 +356,15 @@ def main():
                     eta_squared=round(median(m["eta"]), 4),
                     eta_shuffled=round(median(m["eta_shuffled"]), 4)))
 
-    sources = "; ".join(f"{net['label']}: {net['note']}" for net in nets)
-    plot_within(out / "within_recording.png", f"Within single recordings. {sources}", nets,
+    sources = "".join(f"\n{net['label']}: {net['note']}" for net in nets)
+    plot_within(out / "within_recording.png", f"Within single recordings{sources}", nets,
                 layers, results, colours)
-    plot_silence(out / "silence.png", f"Silent neurons. {sources}", nets, layers, results,
+    plot_silence(out / "silence.png", f"Silent neurons{sources}", nets, layers, results,
                  colours)
     plot_selectivity(out / "gesture_selectivity.png",
-                     f"Selectivity for the gesture (dashed: gestures shuffled). {sources}", nets,
+                     f"Selectivity for the gesture (dashed: gestures shuffled){sources}", nets,
                      layers, results, colours)
-    plot_by_layer(out / "selectivity_by_layer.png", f"Against depth. {sources}", nets, layers,
+    plot_by_layer(out / "selectivity_by_layer.png", f"Against depth{sources}", nets, layers,
                   results, colours)
     for layer in layers:
         if layer == "input":
