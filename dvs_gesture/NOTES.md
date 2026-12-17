@@ -3602,3 +3602,18 @@ in every conv layer. Shuffled eta squared is 0.07 everywhere, so all layers carr
   hidden regulariser (1e-9) gained +4.8 recordings, and hidden sd rose from about 2 to 3 (7-8 at 2e-10).
   Test without training: `our_rates.py` and `selectivity.py` on regup / 1e-9 / 2e-10 of the same fold (04-06
   seed 1, Artemis): does hidden selectivity rise as the regulariser weakens, and with accuracy?
+
+### Does a weaker hidden regulariser make the hidden layer selective? (setup)
+
+The A40 runs of C1, seed 1, folds 04-06 and 10-12: `regup` (`20261216_171552_regup_04-06_seed1`,
+`20261216_141758_regup_10-12`), 1e-9 (`20261216_192646`, `20261216_192957`) and 2e-10 (`20261216_193528`,
+`20261216_194157`). Last-20 validation: 04-06 81.6 / 82.0 / 80.6%, 10-12 79.1 / 86.2 / 80.7%.
+`fetch_results.sh` leaves the checkpoints out, so the epoch-99 weights are copied into the fetched folders
+first (only new files). Prediction: the hidden selectivity (lifetime and population sparseness, silent per
+recording, the spread of preferred gestures in `tuning_hidden.png`) rises from regup to 1e-9 to 2e-10; if
+the gain of 1e-9 comes from there, 2e-10 should not lose it, so its lower accuracy would come from conv3
+(10-17 spikes against 32-41).
+
+    for r in dvs_gesture_20261216_171552_regup_04-06_seed1 dvs_gesture_20261216_192646_hreg1e-9_04-06_seed1 dvs_gesture_20261216_193528_hreg2e-10_04-06_seed1 dvs_gesture_20261216_141758_regup_10-12 dvs_gesture_20261216_192957_hreg1e-9_10-12_seed1 dvs_gesture_20261216_194157_hreg2e-10_10-12_seed1; do mkdir -p $DVS_GESTURE_RESULTS/artemis/$r/checkpoints && rsync -av "artemis:/mnt/lustre/users/inf/ra679/Experiments/$r/checkpoints/99-*" $DVS_GESTURE_RESULTS/artemis/$r/checkpoints/; done
+    for r in (same six); do python our_rates.py $DVS_GESTURE_RESULTS/artemis/$r --out $DVS_GESTURE_RESULTS/our_rates_artemis/$r; done
+    python selectivity.py (the three per_recording_counts.npz of a fold) --out $DVS_GESTURE_RESULTS/selectivity_hreg_<fold>_seed1
