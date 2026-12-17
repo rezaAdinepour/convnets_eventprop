@@ -3457,3 +3457,65 @@ on the workstation, same folds and seeds: `20261214_232435_regup_04-06_seed1`, `
 * 1e-9 repeats if its mean paired gain is at least +2 recordings here too.
 * 5e-10 replaces 1e-9 only if it beats 1e-9 by at least +2 recordings over the same 4 pairs (same machine) and
   conv3 stays above about 25 spikes per neuron; otherwise 1e-9 stays the candidate for `cv8`.
+
+## Meeting with Thomas and Jamie, 17 Dec
+
+Shown: the figures comparing our network (`regup`, fold 21-23) with the reference network (PTQ and QAT
+checkpoints): per-neuron rates, rasters, output readouts and conv density maps. Next meeting: 7 Jan.
+
+### Decisions
+
+* Wrap up the training of this model in December. The FCCM paper uses the model we have; no further
+  architecture search.
+* Train on the whole training set and evaluate on the test set, to know where we stand against the reference
+  network. The final configuration is fixed first, from the runs now going (C1 promotion, `hidden_reg_ws`,
+  `cv8_long` 200 epochs, C2). The earlier test result (87.8% single, 92.8% ensemble) is for the configuration
+  before `regup` and C1.
+* Make a poster of the project, e.g. for the late-breaking session of NICE (hosted at Sussex): the final
+  result and what we learned about training ConvNets with EventProp (the gradient checks).
+* Hardware work on FeNN starts early next year (see below).
+
+### Analyses asked for
+
+1. Rasters with the neurons sorted by spike count, ours and the reference, per layer: how many neurons take
+   part in one recording and how many are silent (selectivity), and whether selectivity grows with depth.
+2. The spread of rates between neurons within one recording (one subject, gesture and repetition), as a
+   histogram or sd, ours against the reference.
+3. Silence in two senses: silent in one recording (can be selectivity, fine in a ConvNet) against silent in
+   every recording (dead). Only the second is bad.
+4. Selectivity across gestures; perhaps per feature map, since in the first layers a neuron's position alone
+   makes it selective (a hand wave only reaches the upper corners).
+
+What the current figures show (checked in the code after the meeting):
+
+* The sd in the rate figures is the sd between neurons of each neuron's rate averaged over all recordings
+  (`our_rates.py` `activity_stats`, `reference_rates.py` line 212), not the spread within one recording.
+* A neuron counts as silent if it fires no spike in any validation recording (dead, in the sense above).
+* Margins: ours is the softmax probability of the first choice minus that of the second (`our_rates.py`,
+  `margins.py`); theirs is (first - second) / first of the output spike counts (`reference_rates.py` line
+  323). Both are relative and between 0 and 1, but they are not the same measure.
+
+### Points from the discussion
+
+* Our rates are much lower and we have almost no dead neurons; the reference has many dead neurons (no
+  regulariser). Lower rates were the aim, so this is fine. From the figures alone the supervisors could not see
+  where our network fails and the reference succeeds.
+* About 90% against about 95% is a handful of recordings; the misses are probably small-margin cases (their
+  FPGA version of the reference also loses accuracy at small margins through quantisation).
+* Air drums and hand clapping look alike in space. Our network has little temporal structure to use beyond
+  polarity (which tells up from down movement).
+* Regulariser: the SpikeCount regulariser in mlGeNN compares each neuron's spike count summed over the batch
+  with target x batch size (`event_prop_compiler.py`, `SpikeCountBackBatch` against `RegNuUpperBatch`), so it
+  does not force every neuron to fire in every example. Thomas: in a ConvNet the lower bound can be switched
+  off. For the conv layers this is `regup`; for the hidden layer the upper-only regulariser was tried and
+  rejected (conv3 went silent), and C1 weakens it instead.
+* Longer training (400 epochs) does not help, which shows that training is not too slow.
+
+### Hardware (next year)
+
+EventProp on FeNN needs two things it cannot do yet: a reduction across the lanes of the vector processor
+(summing the gradient updates of a weight row for the presynaptic neuron) and events with a payload sent to
+one presynaptic neuron (now spikes are only broadcast without payload). Start with the reductions, which stay
+inside one core and can be tested in assembly; a naive version needs a quadratic number of multiplexers, so
+read the literature on horizontal SIMD operations. Later: better ConvNet algorithms on FeNN, and whether
+quantised EventProp works (can be tried in software first).
