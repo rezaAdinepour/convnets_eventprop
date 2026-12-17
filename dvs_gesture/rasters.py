@@ -26,8 +26,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
-if "--show" not in sys.argv:
-    matplotlib.use("Agg")  # no display needed; --show keeps the default, interactive backend
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from ml_genn.callbacks import SpikeRecorder, VarRecorder
@@ -39,6 +38,13 @@ from data import (BIN_MS, DATA_DIR, EVDOWNSAMPLING_PARAMS, INPUT_SHAPE, NUM_CLAS
 from ensemble import load_run_config, mean_weights, softmax
 from model import BATCH_SIZE, build_network, compile_for_inference
 from plots import train_dir
+
+if "--show" in sys.argv:
+    # plots.py sets Agg on import; --show needs an interactive backend (checked in main)
+    try:
+        plt.switch_backend("QtAgg")
+    except ImportError:
+        pass
 
 SPIKING = ("conv1", "conv2", "conv3", "hidden")
 SPIKE_COLOUR = "darkorange"
