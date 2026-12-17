@@ -3617,3 +3617,34 @@ the gain of 1e-9 comes from there, 2e-10 should not lose it, so its lower accura
     for r in dvs_gesture_20261216_171552_regup_04-06_seed1 dvs_gesture_20261216_192646_hreg1e-9_04-06_seed1 dvs_gesture_20261216_193528_hreg2e-10_04-06_seed1 dvs_gesture_20261216_141758_regup_10-12 dvs_gesture_20261216_192957_hreg1e-9_10-12_seed1 dvs_gesture_20261216_194157_hreg2e-10_10-12_seed1; do mkdir -p $DVS_GESTURE_RESULTS/artemis/$r/checkpoints && rsync -av "artemis:/mnt/lustre/users/inf/ra679/Experiments/$r/checkpoints/99-*" $DVS_GESTURE_RESULTS/artemis/$r/checkpoints/; done
     for r in (same six); do python our_rates.py $DVS_GESTURE_RESULTS/artemis/$r --out $DVS_GESTURE_RESULTS/our_rates_artemis/$r; done
     python selectivity.py (the three per_recording_counts.npz of a fold) --out $DVS_GESTURE_RESULTS/selectivity_hreg_<fold>_seed1
+
+### Result: a weaker hidden regulariser makes the hidden layer more selective, but only a little (17 Dec)
+
+`our_rates.py` (now falling back to the local encoding cache for Artemis runs) reproduces every run's logged
+rates; `selectivity_hreg_04-06_seed1`, `selectivity_hreg_10-12_seed1`. Accuracy here is the single epoch 99.
+
+| fold | hidden reg | epoch-99 acc. | hidden Hz (sd) | silent in a recording | population sparseness | lifetime sparseness | eta squared | conv3 Hz |
+|---|---|---|---|---|---|---|---|---|
+| 04-06 | regup 5e-9 | 81.8% | 21.1 (2.6) | 4.7% | 0.35 | 0.18 | 0.33 | 9.2 |
+| 04-06 | 1e-9 | 81.8% | 20.3 (2.7) | 7.5% | 0.45 | 0.25 | 0.37 | 7.2 |
+| 04-06 | 2e-10 | 80.5% | 21.3 (3.7) | 10.0% | 0.47 | 0.32 | 0.46 | 2.1 |
+| 10-12 | regup 5e-9 | 77.8% | 25.9 (3.0) | 4.8% | 0.29 | 0.21 | 0.39 | 11.4 |
+| 10-12 | 1e-9 | 85.9% | 26.8 (3.9) | 6.0% | 0.36 | 0.25 | 0.44 | 9.3 |
+| 10-12 | 2e-10 | 81.8% | 28.3 (4.7) | 6.6% | 0.37 | 0.28 | 0.50 | 2.9 |
+| reference (21-23) | none | | 50-67 | 43-46% | 0.88-0.91 | 0.73-0.76 | 0.38-0.49 | 98-103 |
+
+* **The prediction holds in direction:** in both folds every hidden selectivity measure rises from regup to 1e-9
+  to 2e-10, and the preferred gestures spread out (fold 10-12, `tuning_hidden.png`: neurons that prefer an arm
+  rotation fall from about 88% to 81% to 66%; at 2e-10 a group prefers the right hand wave).
+* **But the effect is small, and the regulariser is not what keeps the hidden layer dense.** With a regulariser
+  25 times weaker the mean hidden rate does not fall (21 / 20 / 21 Hz and 26 / 27 / 28 Hz), only 6.6-10% of the
+  neurons are silent in a recording, and lifetime sparseness reaches 0.28-0.32 against 0.73-0.76 in the
+  reference. Training itself settles on a dense hidden layer that fires for every gesture.
+* **Accuracy does not follow hidden selectivity alone.** 2e-10 is the most selective but not the most accurate,
+  and its conv3 nearly stops (2-3 Hz against 9-11; conv3 neuron eta squared 0.31 to 0.23 and 0.38 to 0.27). So 1e-9
+  remains the balance: a little more hidden selectivity while conv3 still works. Two folds of one seed and a
+  single epoch; the cv8 promotion run decides 1e-9.
+* Open (not for this project): why EventProp training ends with a dense hidden layer. Hypotheses to check
+  later: the AvgVarExpWeight readout integrates the output voltage over the whole trial, which may favour
+  steady drive from every hidden neuron; and EventProp gives a neuron no gradient for a recording in which it
+  stays silent, which may make it hard to learn neurons that are silent for most gestures.
