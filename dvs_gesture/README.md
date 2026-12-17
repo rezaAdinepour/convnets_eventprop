@@ -128,6 +128,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `cv8_long.json` | `best.json` on the 8 folds at 400 and 200 epochs (seed 1), against `regup_cv8.json` + `regup_04-06_seed1` at 100 epochs on the same machine |
 | `hidden_reg_weak.json` | `best.json` with a weaker two-sided hidden regulariser (1e-9 or 2e-10; conv stays upper-limit only), folds 4-6 and 10-12, seeds 1 and 2 |
 | `hidden_reg_weak_cv8.json` | The hidden regulariser at 1e-9 (C1 winner) on the other 6 folds, seeds 1 and 2; with `hidden_reg_weak.json` all 8 folds x 2 seeds |
+| `hidden_reg_ws.json` | Workstation: the hidden regulariser at 1e-9 (C1 repeated on the other machine) and 5e-10 (between the C1 values), folds 4-6 and 10-12, seeds 1 and 2 |
 | `tau_syn_conv.json` | `best.json` with a longer synaptic time constant into conv1-3 only (`--tau-syn-conv-ms` 10 or 20 ms; hidden and output keep 5 ms), folds 4-6 and 10-12, seeds 1 and 2 |
 | `grad_limit.json` | `best.json` with the adjoint clamp loosened (`grad_limit` 1000) or practically off (1e5) instead of 200, folds 4-6 and 10-12, seeds 1 and 2 |
 | `seeds.json`, `folds.json` | More seeds; validation on subjects 1-3 instead |

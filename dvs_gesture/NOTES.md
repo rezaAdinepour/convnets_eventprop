@@ -3442,3 +3442,18 @@ surrogate-gradient run, fixed, hidden and output trained by EventProp. Loss 0.02
   Adam takes most of the scale out, but not the direction.
 * For C2 this predicts little: the clamp makes conv1 worse (cos with the unclamped gradient 0.056 in
   `gradient_check.py`), but the unclamped conv1 gradient points nowhere either. C2 tests it anyway.
+
+### C1 on the workstation: repeat 1e-9, try 5e-10 (`configs/hidden_reg_ws.json`)
+
+The workstation is free while Artemis runs `cv8_long`, C2 and the C1 promotion. Two questions:
+
+1. Does the C1 gain repeat on the other machine? It rests on 4 pairs, and every pair carries seed noise.
+2. Is 1e-9 the best strength? 2e-10 was too weak (conv3 slows to 10-17), so 5e-10 lies between the two.
+
+Runs: 1e-9 and 5e-10 on folds 4-6 and 10-12, seeds 1 and 2 (8 runs, about 65 min each, about 9 h). References
+on the workstation, same folds and seeds: `20261214_232435_regup_04-06_seed1`, `20261215_033524_regup_10-12`,
+`20261215_115634_regup_04-06_seed2`, `20261215_140340_regup_10-12_seed2`. Reading:
+
+* 1e-9 repeats if its mean paired gain is at least +2 recordings here too.
+* 5e-10 replaces 1e-9 only if it beats 1e-9 by at least +2 recordings over the same 4 pairs (same machine) and
+  conv3 stays above about 25 spikes per neuron; otherwise 1e-9 stays the candidate for `cv8`.
