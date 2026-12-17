@@ -7,6 +7,8 @@ recording was scored in; say for each of them which run that was. Validation rec
 
 Files in --out, one folder NN_<kind>_<class>_sSS per recording with:
   rasters.png       input and every spiking layer (rows grouped by channel)
+  rasters_sorted.png  the same with the rows sorted by spike count in the recording, busiest
+                    first; below the dashed line the neurons silent in this recording
   spike_rate.png    mean rate of each layer over time
   spike_counts.png  spikes per channel (hidden: per neuron, sorted)
   output.png        output voltages, the class probabilities if the readout stopped at that
@@ -100,18 +102,45 @@ def layer_axes(layers, height, sharex=True):
     return plt.subplots(len(layers), 1, figsize=(22, height * len(layers)), sharex=sharex)
 
 
-def plot_rasters(path, title, layers, end, keep_open=False):
+def by_count(ids, neurons):
+    """Raster row of each neuron, busiest neuron first, and the spike counts in that order."""
+    counts = np.bincount(ids, minlength=neurons)
+    order = np.argsort(-counts, kind="stable")
+    rank = np.empty(neurons, dtype=int)
+    rank[order] = np.arange(neurons)
+    return rank[ids], counts[order]
+
+
+def count_summary(counts):
+    """counts sorted busiest first: neurons with spikes, and how the spikes are shared."""
+    neurons, total = len(counts), counts.sum()
+    active = int((counts > 0).sum())
+    half = int(np.searchsorted(np.cumsum(counts), total / 2)) + 1 if total else 0
+    return active, (f"{100 * (1 - active / neurons):.0f}% silent, half of the spikes from "
+                    f"{100 * half / neurons:.1f}% of the neurons")
+
+
+def plot_rasters(path, title, layers, end, keep_open=False, sort=False):
+    """sort: rows by spike count in the recording, busiest first (dashed line: silent below)."""
     height = 6.0
     fig, axes = layer_axes(layers, height)
     for ax, (name, (times, ids, shape)) in zip(axes, layers.items()):
         neurons = int(np.prod(shape))
         # as tall as one row, but at least one pixel
         size = max(0.85 * height * 72 / neurons, 0.55)
-        ax.plot(times / 1000.0, by_channel(ids, shape), ls="", marker="|", markersize=size,
+        rows = by_count(ids, neurons)[0] if sort else by_channel(ids, shape)
+        ax.plot(times / 1000.0, rows, ls="", marker="|", markersize=size,
                 markeredgewidth=0.55, color=SPIKE_COLOUR)
         ax.set_ylim(neurons, 0)
         ax.set_xlim(0, end)
-        if len(shape) == 3:
+        heading = f"{name}: {len(ids)} spikes, {len(ids) / neurons:.1f} per neuron"
+        if sort:
+            active, shared = count_summary(by_count(ids, neurons)[1])
+            if active < neurons:
+                ax.axhline(active, color="grey", ls="--", lw=1)
+            ax.set_ylabel("neuron, busiest first", fontsize=14)
+            heading += f"; {shared}"
+        elif len(shape) == 3:
             block = shape[0] * shape[1]
             step = max(shape[2] // 12, 1)
             ax.set_yticks((np.arange(0, shape[2], step) + 0.5) * block,
@@ -119,8 +148,7 @@ def plot_rasters(path, title, layers, end, keep_open=False):
             ax.set_ylabel("channel", fontsize=14)
         else:
             ax.set_ylabel("neuron", fontsize=14)
-        ax.set_title(f"{name}: {len(ids)} spikes, {len(ids) / neurons:.1f} per neuron",
-                     fontsize=15, loc="left")
+        ax.set_title(heading, fontsize=15, loc="left")
         ax.tick_params(labelsize=12, labelbottom=True)
     axes[-1].set_xlabel("time (s)", fontsize=14)
     save(fig, path, title, keep_open)
@@ -333,6 +361,9 @@ def main():
         folder.mkdir(exist_ok=True)
         end = timesteps * BIN_MS / 1000.0
         plot_rasters(folder / "rasters.png", title, layers, end, keep_open=n in shown)
+        plot_rasters(folder / "rasters_sorted.png",
+                     f"{title}\nrows sorted by spike count in the recording", layers, end,
+                     keep_open=n in shown, sort=True)
         plot_rates(folder / "spike_rate.png", title, layers, end)
         plot_counts(folder / "spike_counts.png", title, layers)
         plot_output(folder / "output.png", title, voltage, probabilities, true, predicted, second,

@@ -7,6 +7,8 @@ without augmentation, and records the spike count of every neuron of every spiki
 Files in --out (default: Experiments/our_rates_<run>):
   per_neuron_rates.npz   spikes per neuron per second of each layer (mean over recordings),
                          for reference_rates.py --ours-neurons
+  per_recording_counts.npz  spikes of every neuron (input included) in every recording, with the
+                         gestures and subjects, for selectivity.py
   activity.csv           mean, sd and percentiles across neurons, silent neurons (as there)
   rate_histograms.png    distribution of the per-neuron rates of each layer
   output_readout.png     probability of the true class against the best other class, and the
@@ -24,6 +26,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from ml_genn.callbacks import SpikeRecorder
 from ml_genn.utils.data import calc_max_spikes
+from tonic.datasets import DVSGesture
 
 from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, RESULTS_DIR, encode_recordings,
                   input_channels, load_dataset, split_train_validation)
@@ -134,6 +137,17 @@ def main():
               f"spikes.csv: {logged.get(p.name, float('nan')) / trial_s:.2f} Hz")
     np.savez(out / "per_neuron_rates.npz", label=f"ours, {label} (epoch {epoch})",
              subjects=np.array(subjects), **rates)
+    # the same layout as reference_rates.py's per_recording_counts_*.npz; neuron ids in (H, W, C)
+    counts = {"counts_input": np.array([np.diff(s.end_spikes, prepend=0) for s in x]),
+              "shape_input": np.atleast_1d(input_pop.shape)}
+    for p in spiking:
+        counts[f"counts_{p.name}"] = np.asarray(recorded[p.name], dtype=np.int64)
+        counts[f"shape_{p.name}"] = np.atleast_1d(p.shape)
+    np.savez(out / "per_recording_counts.npz", label=f"ours, {label} (epoch {epoch})",
+             note="validation recordings", classes=np.array(DVSGesture.classes),
+             labels=np.asarray(y), subjects=np.array([dataset.users[i] for i in indices]),
+             seconds=np.full(len(y), trial_s), layers=np.array(["input"] + [p.name for p in spiking]),
+             **counts)
     with open(out / "activity.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()

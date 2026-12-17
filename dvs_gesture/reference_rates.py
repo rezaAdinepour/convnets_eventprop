@@ -28,9 +28,11 @@ Files in --out:
   rate_histograms_<w>.png   distribution of the per-neuron rates of each layer
   output_counts.png         output spikes: true class against the best other class, and the margin
   per_recording.csv         every recording: length, spikes per layer, output counts, prediction
+  per_recording_counts_<checkpoint>_<w>.npz  spikes of every neuron in every recording, with the
+                            gestures and subjects, for selectivity.py
   NN_<kind>_<class>_sSS/    for every recording of --examples (margins.py): rasters.png,
-                            spike_rate.png, spike_counts.png, output.png, as rasters.py draws
-                            ours (the dashed line marks the end of our 4 s trial)
+                            rasters_sorted.png, spike_rate.png, spike_counts.png, output.png, as
+                            rasters.py draws ours (the dashed line marks the end of our 4 s trial)
   density_maps_<class>.png  spikes per pixel of input, conv1, conv2, conv3 (before pooling)
 """
 import argparse
@@ -351,27 +353,56 @@ def mark_our_trial(ax, end):
         ax.axvline(OUR_TRIAL_S, color="black", ls="--", lw=1)
 
 
-def plot_rasters(path, title, layers, end):
+def by_count(ids, neurons):
+    """Raster row of each neuron, busiest neuron first, and the spike counts in that order."""
+    counts = np.bincount(ids, minlength=neurons)
+    order = np.argsort(-counts, kind="stable")
+    rank = np.empty(neurons, dtype=int)
+    rank[order] = np.arange(neurons)
+    return rank[ids], counts[order]
+
+
+def count_summary(counts):
+    """counts sorted busiest first: neurons with spikes, and how the spikes are shared."""
+    neurons, total = len(counts), counts.sum()
+    active = int((counts > 0).sum())
+    half = int(np.searchsorted(np.cumsum(counts), total / 2)) + 1 if total else 0
+    return active, (f"{100 * (1 - active / neurons):.0f}% silent, half of the spikes from "
+                    f"{100 * half / neurons:.1f}% of the neurons")
+
+
+def plot_rasters(path, title, layers, end, sort=False):
+    """sort: rows by spike count in the recording, busiest first (dashed line: silent below)."""
     height = 6.0
     fig, axes = plt.subplots(len(layers), 1, figsize=(22, height * len(layers)), sharex=True)
     for ax, (name, (times, ids, shape)) in zip(axes, layers.items()):
         neurons = int(np.prod(shape))
         size = max(0.85 * height * 72 / neurons, 0.55)
-        ax.plot(times / 1000.0, by_channel(ids, shape), ls="", marker="|", markersize=size,
+        rows = by_count(ids, neurons)[0] if sort else by_channel(ids, shape)
+        ax.plot(times / 1000.0, rows, ls="", marker="|", markersize=size,
                 markeredgewidth=0.55, color=SPIKE_COLOUR)
         ax.set_ylim(neurons, 0)
         ax.set_xlim(0, end)
         mark_our_trial(ax, end)
-        if len(shape) == 3:
+        unit = "events" if name == "input" else "spikes"
+        heading = f"{name}: {len(ids)} {unit}, {len(ids) / neurons:.1f} per neuron"
+        if sort:
+            active, shared = count_summary(by_count(ids, neurons)[1])
+            if active < neurons:
+                ax.axhline(active, color="grey", ls="--", lw=1)
+            ax.set_ylabel("neuron, busiest first", fontsize=14)
+            heading += f"; {shared}"
+            if end > OUR_TRIAL_S:
+                first = np.bincount(ids[times < OUR_TRIAL_S * 1000.0], minlength=neurons)
+                heading += f" (first 4 s: {100 * np.mean(first == 0):.0f}% silent)"
+        elif len(shape) == 3:
             block = shape[0] * shape[1]
             step = max(shape[2] // 12, 1)
             ax.set_yticks((np.arange(0, shape[2], step) + 0.5) * block, range(0, shape[2], step))
             ax.set_ylabel("channel", fontsize=14)
         else:
             ax.set_ylabel("class" if name == "output" else "neuron", fontsize=14)
-        unit = "events" if name == "input" else "spikes"
-        ax.set_title(f"{name}: {len(ids)} {unit}, {len(ids) / neurons:.1f} per neuron",
-                     fontsize=15, loc="left")
+        ax.set_title(heading, fontsize=15, loc="left")
         ax.tick_params(labelsize=12, labelbottom=True)
     axes[-1].set_xlabel("time (s)", fontsize=14)
     save(fig, path, title)
@@ -539,6 +570,7 @@ def main():
         label = LABELS[name]
         counts = {w: {layer: [] for layer in ("input",) + SPIKING} for w in WINDOWS}
         seconds = {w: [] for w in WINDOWS}
+        targets, users = [], []
         outputs[label] = []
         right = 0
         for start in range(0, len(indices), args.batch_size):
@@ -552,6 +584,8 @@ def main():
                     for layer in counts[w]:
                         counts[w][layer].append(c[layer])
                     seconds[w].append(min(length, window or length) * BIN_MS / 1000.0)
+                targets.append(int(target))
+                users.append(int(dataset.users[i]))
                 out_counts = np.bincount(layers["output"][1], minlength=NUM_CLASSES)
                 ranked = np.argsort(out_counts, kind="stable")
                 predicted = int(ranked[-1])
@@ -575,6 +609,15 @@ def main():
                 per_neuron[w][label][layer] = (c / s[:, None]).mean(axis=0)
                 stat_rows.append(dict(checkpoint=name, window=w, layer=layer, recordings=len(s),
                                       **{k: round(float(v), 4) for k, v in stats.items()}))
+            # for selectivity.py, the same layout as our_rates.py's per_recording_counts.npz
+            np.savez(out / f"per_recording_counts_{name}_{w}.npz",
+                     label=f"{label}, {WINDOW_TITLES[w]}",
+                     note=split if args.test else f"{split}, training data of this network",
+                     classes=np.array(names), labels=np.array(targets),
+                     subjects=np.array(users), seconds=s,
+                     layers=np.array(("input",) + SPIKING),
+                     **{f"counts_{l}": np.array(counts[w][l]) for l in ("input",) + SPIKING},
+                     **{f"shape_{l}": np.array(SHAPES[l]) for l in ("input",) + SPIKING})
             events = np.array([x.sum() for x in counts[w]["input"]]) / s
             print(f"{label}, {WINDOW_TITLES[w]}: input {events.mean():.0f} events/s; "
                   + ", ".join(f"{layer} {networks[w][label][layer]['mean_hz']:.1f} Hz"
@@ -601,6 +644,9 @@ def main():
                 folder = out / name / f"{n:02d}_{r['kind']}_{slug(r['true'])}_s{r['subject']}"
                 folder.mkdir(parents=True, exist_ok=True)
                 plot_rasters(folder / "rasters.png", title, layers, end)
+                plot_rasters(folder / "rasters_sorted.png",
+                             f"{title}\nrows sorted by spike count in the recording", layers, end,
+                             sort=True)
                 plot_rates(folder / "spike_rate.png", title, layers, end)
                 plot_counts(folder / "spike_counts.png", title, layers)
                 plot_output(folder / "output.png", title, layers, voltage, names.index(r["true"]),

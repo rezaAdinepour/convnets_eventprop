@@ -3523,3 +3523,42 @@ one presynaptic neuron (now spikes are only broadcast without payload). Start wi
 inside one core and can be tested in assembly; a naive version needs a quadratic number of multiplexers, so
 read the literature on horizontal SIMD operations. Later: better ConvNet algorithms on FeNN, and whether
 quantised EventProp works (can be tried in software first).
+
+### Selectivity analyses for the meeting of 7 Jan (`selectivity.py`, sorted rasters)
+
+The analyses asked for on 17 Dec, first on the networks of the meeting figures (`regup_21-23`, epoch 99,
+against the PTQ and QAT checkpoints of Arfa et al.), later again on the final model.
+
+* `rasters.py` and `reference_rates.py` also draw `rasters_sorted.png` for every example recording: rows
+  sorted by spike count in that recording, busiest first, a dashed line where the neurons silent in the
+  recording begin, and in each title the share of silent neurons and the share of neurons that fire half of
+  the spikes (for the reference also the silent share in the first 4 s, our trial).
+* `our_rates.py` saves `per_recording_counts.npz` and `reference_rates.py` saves
+  `per_recording_counts_<checkpoint>_<window>.npz`: the spikes of every neuron (input included) in every
+  recording, with gesture and subject.
+* `selectivity.py` reads these files and measures, per layer:
+  * silence in three senses: in one recording, for a whole gesture, and in every recording (dead);
+  * population sparseness per recording (are all neurons equally busy in one recording?);
+  * lifetime sparseness and eta squared per neuron: how much a neuron's rate depends on the gesture. Eta
+    squared is the share of the variance over recordings explained by the gesture, so it is not inflated by
+    recording-to-recording noise. Both are compared with the gestures shuffled over the recordings.
+  * The same per channel of the conv layers (spikes summed over positions), to remove the selectivity that
+    only comes from where a neuron looks (Thomas's point).
+  Figures: within_recording, silence, gesture_selectivity, selectivity_by_layer (does selectivity grow with
+  depth?) and tuning_<layer> (mean rate per gesture of every channel or hidden neuron).
+
+Caveat: subjects 21-23 are validation data for us but training data for the reference network, so its
+selectivity on them may be higher than on unseen recordings.
+
+Commands (new `--out` folders; the earlier folders are kept). In `.venv`:
+
+    python our_rates.py $DVS_GESTURE_RESULTS/dvs_gesture_20261215_074216_regup_21-23 --out $DVS_GESTURE_RESULTS/our_rates_regup_21-23_v2
+    python rasters.py $DVS_GESTURE_RESULTS/margins/examples.csv readouts_lr012_fold1=$DVS_GESTURE_RESULTS/dvs_gesture_20261215_074216_regup_21-23 readouts_lr012_fold2=$DVS_GESTURE_RESULTS/dvs_gesture_20261215_012950_regup_01-03 --out $DVS_GESTURE_RESULTS/rasters_regup_sorted
+
+In the reference environment:
+
+    /its/home/ra679/Research/Experiments/reference_env_1HOjb99A/venv/bin/python reference_rates.py --checkpoint ptq qat --subjects 21 22 23 --examples $DVS_GESTURE_RESULTS/margins/examples.csv --ours $DVS_GESTURE_RESULTS/dvs_gesture_20261215_074216_regup_21-23 --ours-neurons $DVS_GESTURE_RESULTS/our_rates_regup_21-23_v2/per_neuron_rates.npz --out $DVS_GESTURE_RESULTS/reference_rates_21-23_v3
+
+Then in `.venv`:
+
+    python selectivity.py $DVS_GESTURE_RESULTS/our_rates_regup_21-23_v2/per_recording_counts.npz $DVS_GESTURE_RESULTS/reference_rates_21-23_v3/per_recording_counts_ptq_first4s.npz $DVS_GESTURE_RESULTS/reference_rates_21-23_v3/per_recording_counts_qat_first4s.npz --out $DVS_GESTURE_RESULTS/selectivity_regup_21-23

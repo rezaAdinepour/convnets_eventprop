@@ -172,9 +172,10 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `gradient_check.py` | EventProp gradients against finite differences, with and without adjoint clipping |
 | `input_stats.py` | Diagnostic: the encoded input of a few classes (spike rate, ON/OFF, where, rhythm) |
 | `margins.py` | Diagnostic: how sure the network is, from the readouts saved by `ensemble.py` |
-| `rasters.py` | Diagnostic: spikes of every layer and output traces of the recordings picked by `margins.py` |
+| `rasters.py` | Diagnostic: spikes of every layer (also with the rows sorted by spike count) and output traces of the recordings picked by `margins.py` |
 | `reference_rates.py` | Diagnostic: the same figures and per-layer spike rates for the surrogate-gradient network of Arfa et al. (PTQ and QAT checkpoints), next to ours (PyTorch, own environment) |
 | `our_rates.py` | Diagnostic: our counterpart of `reference_rates.py`, per-neuron spike rates and the readout of a run on its validation recordings |
+| `selectivity.py` | Diagnostic: silence, sparseness and gesture selectivity of neurons and conv channels per layer, ours next to the reference, from the per-recording counts of `our_rates.py` and `reference_rates.py` |
 | `sg_gradient_check.py` | Diagnostic: the surrogate gradient on the weights and recordings of a `gradient_check.py` folder, against the same kind of finite differences, and its cosine with the EventProp gradient (PyTorch, own environment) |
 | `guitar_hands.py` | Diagnostic: which side the other hand is on in the air guitar recordings, per subject |
 | `mirror_test.py` | Diagnostic: a trained network on mirrored input (`ensemble.py --mirror`) |
