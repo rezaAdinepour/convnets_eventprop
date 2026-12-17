@@ -28,8 +28,8 @@ from ml_genn.callbacks import SpikeRecorder
 from ml_genn.utils.data import calc_max_spikes
 from tonic.datasets import DVSGesture
 
-from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, RESULTS_DIR, encode_recordings,
-                  input_channels, load_dataset, split_train_validation)
+from data import (CACHE_DIR, COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, RESULTS_DIR,
+                  encode_recordings, input_channels, load_dataset, split_train_validation)
 from ensemble import load_run_config, mean_weights, softmax
 from model import (BATCH_SIZE, HIDDEN_SIZE, MAX_DELAY_MS, TAU_MEM_MS, TAU_SYN_MS, build_network,
                    compile_for_inference)
@@ -78,10 +78,17 @@ def main():
     out = (args.out or RESULTS_DIR / f"our_rates_{label}").resolve()
     out.mkdir(parents=True, exist_ok=True)
 
+    # runs from Artemis name its cache folder; then the local one (the cache key does not
+    # depend on the folder)
+    cache_dir = config.get("cache_dir")
+    if cache_dir is not None and not Path(cache_dir).is_dir():
+        print(f"Cache {cache_dir} not here, using {CACHE_DIR}")
+        cache_dir = CACHE_DIR
+
     dataset = load_dataset(args.data.resolve(), train=True)
     _, indices = split_train_validation(dataset, config["val_subjects"])
     x, y, _ = encode_recordings(dataset, indices, config["encoding"],
-                                trial_ms=config.get("trial_ms"), cache_dir=config.get("cache_dir"),
+                                trial_ms=config.get("trial_ms"), cache_dir=cache_dir,
                                 crop_ms=config.get("crop_ms"),
                                 evd_params=config.get("evd_params", EVDOWNSAMPLING_PARAMS),
                                 count_levels=config.get("count_levels", COUNT_LEVELS))
