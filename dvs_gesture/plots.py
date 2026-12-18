@@ -73,6 +73,17 @@ def summary(run_dir):
         lines += [f"Validation, mean of the last {len(last)} epochs: {mean:.1f}/{total} "
                   f"({100 * mean / total:.1f}%)",
                   f"Best validation: {val[best]}/{total} at epoch {rows[best]['epoch']}"]
+    if rows[0].get("test_total"):
+        # the protocol of Arfa et al.: test after every epoch, the best epoch reported
+        total = int(rows[0]["test_total"])
+        test = [int(r["test_correct"]) for r in rows]
+        mean = np.mean(test[-LAST:])
+        best = int(np.argmax(test))
+        lines += [f"Test at the last epoch: {test[-1]}/{total} ({100 * test[-1] / total:.1f}%)",
+                  f"Test, mean of the last {len(last)} epochs: {mean:.1f}/{total} "
+                  f"({100 * mean / total:.1f}%)",
+                  f"Best test epoch (chosen on the test set, as Arfa et al.): {test[best]}/{total} "
+                  f"({100 * test[best] / total:.1f}%) at epoch {rows[best]['epoch']}"]
     return "\n".join(lines)
 
 
@@ -85,6 +96,9 @@ def plot_training(run_dir, output):
     if rows[0]["val_total"]:
         acc.plot(epoch, [100 * int(r["val_correct"]) / int(r["val_total"]) for r in rows],
                  label="Validation")
+    if rows[0].get("test_total"):
+        acc.plot(epoch, [100 * int(r["test_correct"]) / int(r["test_total"]) for r in rows],
+                 label="Test")
     acc.set_ylabel("Accuracy (%)")
     acc.legend(frameon=False)
     # empty for windowed readouts, where mlGeNN does not record the loss
@@ -336,7 +350,8 @@ def make_figures(run_dir):
 
     plot_training(run_dir, out / "training_curves.png")
     spikes = read_csv(run_dir / "spikes.csv")
-    split = "validation" if any(r["split"] == "validation" for r in spikes) else "train"
+    split = next((s for s in ("validation", "test") if any(r["split"] == s for r in spikes)),
+                 "train")
     plot_activity({run_label(config): spikes}, out / "activity.png",
                   config["example_timesteps"], f"Spike rate per layer, {split} set",
                   config.get("reg_target"), split, config.get("reg_target_conv"))

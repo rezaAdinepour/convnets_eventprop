@@ -1,0 +1,12 @@
+{
+  "base": "arfa_data.json",
+  "tau_mem_ms": 13.78,
+  "synapse": "delta",
+  "subtract_reset": true,
+  "spiking_weight_sd": 1.0,
+  "runs": {
+    "arfa_neuron_seed1": {"seed": 1},
+    "arfa_neuron_seed2": {"seed": 2},
+    "arfa_neuron_seed3": {"seed": 3}
+  }
+}

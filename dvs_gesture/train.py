@@ -304,6 +304,9 @@ def main():
     parser.add_argument("--cache-dir", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--train-all", action="store_true", help="no validation split")
+    parser.add_argument("--test-every-epoch", action="store_true",
+                        help="with --train-all: evaluate the test set after every epoch, the "
+                             "protocol of Arfa et al. (an analysis; never choose settings by it)")
     parser.add_argument("--val-subjects", type=int, nargs="+", default=list(VALIDATION_SUBJECTS))
     parser.add_argument("--lambda-epochs", type=int, nargs="*", default=[])
     parser.add_argument("--delay-layers", nargs="*", choices=LAYER_NAMES, default=[])
@@ -431,6 +434,8 @@ def main():
     if args.recurrent_weight_sd > 0 and args.no_hidden:
         parser.error("--recurrent-weight-sd needs the hidden layer")
     args.aug_stretch = tuple(args.aug_stretch)
+    if args.test_every_epoch and (not args.train_all or args.aug_window_ms is not None):
+        parser.error("--test-every-epoch needs --train-all and no --aug-window-ms")
     if args.aug_window_ms is not None and (args.crop_ms is not None or args.trial_ms is not None):
         parser.error("--aug-window-ms needs whole recordings: set crop_ms and trial_ms to null")
     if args.readout_start_ms is not None and not 0 < args.readout_start_ms < (args.crop_ms or 0):
@@ -478,10 +483,18 @@ def main():
                                               "Encoding validation", args.trial_ms,
                                               cache_dir, args.crop_ms, evd_params,
                                               args.count_levels)
+    # the test set takes the place of the validation split (the final runs have none)
+    test_len = np.zeros(1, dtype=int)
+    if args.test_every_epoch:
+        test_set = load_dataset(args.data_root.resolve(), train=False)
+        test_x, test_y, test_len = encode_recordings(test_set, list(range(len(test_set))),
+                                                     args.encoding, "Encoding test",
+                                                     args.trial_ms, cache_dir, args.crop_ms,
+                                                     evd_params, args.count_levels)
 
     window = args.aug_window_ms
     if window is None:
-        example_timesteps = int(max(train_len.max(), val_len.max()))
+        example_timesteps = int(max(train_len.max(), val_len.max(), test_len.max()))
     else:
         example_timesteps = window
     if args.train_all:
@@ -489,6 +502,9 @@ def main():
         train_y = np.concatenate((train_y, val_y))
         train_len = np.concatenate((train_len, val_len))
         val_x, val_y = [], val_y[:0]
+        if args.test_every_epoch:
+            val_x, val_y = test_x, test_y
+    held_out = "test" if args.test_every_epoch else "validation"
     growth = augmentation_growth(args.aug_zoom, args.aug_rotate_deg) if augment else 1
     if window is None:
         input_spikes = calc_max_spikes(train_x + val_x)
@@ -500,8 +516,12 @@ def main():
         input_spikes = max(max_window_spikes(train_x, span), max_window_spikes(val_x, window))
         peak_input = max(peak_window_spikes(train_x, span), peak_window_spikes(val_x, window))
     input_buffer = args.batch_size * input_spikes * growth
-    print(f"Train: {len(train_x)}, validation: {len(val_x)} (subjects "
-          f"{', '.join(map(str, args.val_subjects))}), encoding: {args.encoding}")
+    if args.test_every_epoch:
+        print(f"Train: {len(train_x)}, test after every epoch: {len(val_x)}, "
+              f"encoding: {args.encoding}")
+    else:
+        print(f"Train: {len(train_x)}, validation: {len(val_x)} (subjects "
+              f"{', '.join(map(str, args.val_subjects))}), encoding: {args.encoding}")
     if window is not None:
         print(f"Random {window} ms windows, time stretch {args.aug_stretch[0]}-"
               f"{args.aug_stretch[1]}")
@@ -553,6 +573,7 @@ def main():
         grad_limit=args.grad_limit, reg_target=args.reg_target,
         reg_target_conv=args.reg_target_conv,
         reg_strength=args.reg_strength, seed=args.seed, train_all=args.train_all,
+        test_every_epoch=args.test_every_epoch,
         reg_strength_conv=args.reg_strength_conv,
         val_subjects=args.val_subjects,
         lambda_epochs=args.lambda_epochs, delay_layers=args.delay_layers,
@@ -610,7 +631,8 @@ def main():
                                     conv_reg_strength=args.reg_strength_conv)
 
     metrics_log = CSVLog("metrics.csv", ["epoch", "train_correct", "train_total", "train_loss",
-                                         "val_correct", "val_total", "seconds", "lr"])
+                                         "val_correct", "val_total", "seconds", "lr"]
+                         + (["test_correct", "test_total"] if args.test_every_epoch else []))
     spikes_log = CSVLog("spikes.csv", ACTIVITY_FIELDS)
     limit_log = CSVLog("adjoint_limits.csv", ["epoch", "layer", "limit", "zero_fraction"])
     if args.lambda_epochs:
@@ -667,7 +689,7 @@ def main():
             if trace:
                 limit_recorder = BackwardLimitRecorder(hidden_layers)
                 callbacks += [limit_recorder, *lambda_recorders(hidden_layers, args.batch_size)]
-            if args.train_all:
+            if args.train_all and not args.test_every_epoch:
                 train_metrics, train_data = compiled.train(
                     {input_pop: epoch_x}, {output_pop: train_y},
                     num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks)
@@ -677,8 +699,7 @@ def main():
                     {input_pop: epoch_x}, {output_pop: train_y},
                     validation_x={input_pop: val_x}, validation_y={output_pop: val_y},
                     num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks,
-                    validation_callbacks=spike_recorders(hidden_layers, "validation",
-                                                         len(val_x)))
+                    validation_callbacks=spike_recorders(hidden_layers, held_out, len(val_x)))
 
             train = train_metrics[output_pop]
 
@@ -694,11 +715,15 @@ def main():
             if val_metrics is not None:
                 val_correct = val_metrics[output_pop].correct
                 val_total = val_metrics[output_pop].total
+            test = {}
+            if args.test_every_epoch:
+                test = dict(test_correct=val_correct, test_total=val_total)
+                val_correct = val_total = ""
             metrics_log.write(epoch=epoch, train_correct=train.correct, train_total=train.total,
                               train_loss="" if np.isnan(train_loss) else train_loss,
                               val_correct=val_correct,
                               val_total=val_total, seconds=round(perf_counter() - start, 1),
-                              lr=epoch_lr)
+                              lr=epoch_lr, **test)
             score = None
             if args.lr_schedule == "plateau":
                 score = (val_correct / val_total if args.plateau_monitor == "validation"
@@ -709,8 +734,10 @@ def main():
                 log_lambda_trace(lambda_log, epoch, train_data, limit_recorder.limits,
                                  hidden_layers)
             if val_data is not None:
-                log_spike_counts(spikes_log, epoch, "validation", val_data, hidden_layers)
+                log_spike_counts(spikes_log, epoch, held_out, val_data, hidden_layers)
             validation = f", validation {val_correct}/{val_total}" if val_total else ""
+            if test:
+                validation = f", test {test['test_correct']}/{test['test_total']}"
             print(f"Epoch {epoch}: train {train.correct}/{train.total}{validation}, "
                   f"train loss {train_loss:.4f}{kept}{cut}")
             if limit_logger.blocked:

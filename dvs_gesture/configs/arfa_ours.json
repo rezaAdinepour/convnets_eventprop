@@ -1,0 +1,13 @@
+{
+  "base": "best.json",
+  "train_all": true,
+  "test_every_epoch": true,
+  "aug_shift_px": 0,
+  "aug_zoom": [1.0, 1.0],
+  "aug_rotate_deg": 0,
+  "runs": {
+    "arfa_ours_seed1": {"seed": 1},
+    "arfa_ours_seed2": {"seed": 2},
+    "arfa_ours_seed3": {"seed": 3}
+  }
+}

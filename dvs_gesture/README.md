@@ -126,6 +126,7 @@ python ensemble.py results/test_ensemble results/<run 1> results/<run 2> --test 
 | `final_400.json` | The 512 network on all training subjects for 400 epochs, seeds 1-6 |
 | `final_regup_400.json` | `final_400.json` with `best.json`, i.e. with the upper-limit-only conv regulariser |
 | `final_regup.json` | **The final models (18 Dec 2026):** `best.json` on all 23 training subjects for 100 epochs, seeds 1-6 |
+| `arfa_ours.json`, `arfa_data.json`, `arfa_neuron.json` | Branch `feat/arfa-protocol`, an analysis: the protocol of Arfa et al. (all training recordings, no augmentation, test after every epoch, best test epoch reported) with our network; with their input, network size and optimiser settings; and also with their neuron model (see NOTES) |
 | `cv8_long.json` | `best.json` on the 8 folds at 400 and 200 epochs (seed 1), against `regup_cv8.json` + `regup_04-06_seed1` at 100 epochs on the same machine |
 | `hidden_reg_weak.json` | `best.json` with a weaker two-sided hidden regulariser (1e-9 or 2e-10; conv stays upper-limit only), folds 4-6 and 10-12, seeds 1 and 2 |
 | `hidden_reg_weak_cv8.json` | The hidden regulariser at 1e-9 (C1 winner) on the other 6 folds, seeds 1 and 2; with `hidden_reg_weak.json` all 8 folds x 2 seeds |

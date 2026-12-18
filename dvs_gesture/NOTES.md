@@ -3913,3 +3913,40 @@ Ensembles per class (of 24): epoch 99 / best training / best validation seed 1 /
   optimistic.
 * Ensembles of 8 fold networks come close to the 6 final models with seed 1 (90.5%) but not with seed 2 (88.3%).
   The errors are always in the same classes: air drums, clapping, arm roll, air guitar.
+
+## Arfa et al.'s conditions with EventProp (branch `feat/arfa-protocol`, 18 Dec)
+
+Question: how far does our EventProp network get when trained and measured exactly as Arfa et al. did? Their
+`PTQ/Training/PTQ.py` trains on all 1077 training recordings and evaluates the test set after every epoch
+(`validation(net, test_loader, ...)`), saving the checkpoint with the best test accuracy; that best test
+accuracy is the reported number (95.07% off-chip, P p.4 Table II). This is an analysis of their protocol, not a
+new result of ours: the test set is used to pick the epoch.
+
+`train.py --test-every-epoch` (needs `--train-all`) evaluates the 264 test recordings after every epoch in place
+of a validation split; `metrics.csv` gets `test_correct`, `test_total`, `spikes.csv` the split `test`, and
+`summary.txt` the test accuracy at the last epoch, the mean of the last 20 and the best epoch.
+
+| | Arfa et al. (`PTQ.py`) | `arfa_ours.json` | `arfa_data.json` | `arfa_neuron.json` |
+|---|---|---|---|---|
+| Training data | all 1077 | all 1077 | all 1077 | all 1077 |
+| Test | after every epoch, best kept | same | same | same |
+| Augmentation | none | none | none | none |
+| Input | denoise 10 ms, 128 -> 32x32, 1 ms count frames, whole recording | ours: EvDownsampling, first 4 s | denoise 10 ms, 32x32 (+ silent 1 px border = their padding 1), 1 ms, whole recording; one spike per pixel, polarity and ms (`occupancy`), not the count | as `arfa_data` |
+| Network | 16/16/8, 2 sum pools, 256, 11 (25,504 weights) | ours: 24/24/16, 512 | 16/16/8, 256 (`base.json`: the same layout and 25,504 weights) | as `arfa_data` |
+| Neuron | LIF beta 0.93 per ms (tau 13.8 ms), delta synapses, subtract reset | tau_mem 50 ms, exponential synapses 5 ms, reset to 0 | as ours | **tau_mem 13.78 ms, delta synapses, subtract reset** (weight sd 1, as `delta_14_sd_1`) |
+| Output, loss | spiking LIF, MSE on spike counts (80% / 20%) | voltage readout (AvgVarExpWeight), cross-entropy | same | same |
+| Optimiser | Adam 2.4e-3 constant, batch 16, 100 epochs | ours: Adam 0.012, warmup + cosine, batch 16, 100 epochs | Adam 2.4e-3 constant, batch 16, 100 epochs | as `arfa_data` |
+| Clipping | gradient norm 1, weights to [-1, 1] | adjoint clamp (`grad_limit` 200) | same | same |
+| Regulariser | none | ours (conv upper only, hidden 5e-9) | ours on both sides, 5e-9 (`base.json`) | as `arfa_data` |
+| Seeds | one | 1-3 | 1-3 | 1-3 |
+
+What cannot be copied with EventProp in mlGeNN: a spiking output with a spike-count loss (the EventProp compiler
+supports only `FirstSpikeTime` readouts for spiking outputs, `event_prop_compiler.py` ~2267-2436), gradient-norm
+clipping (EventProp has the adjoint clamp instead) and the event counts as input values (input neurons spike at
+most once per time step). The regulariser stays because EventProp without it lets layers fall silent. Weight
+clipping to [-1, 1] is left out: our weights are on another scale (start sd 0.94 against their small PyTorch
+default). Their paper says 200 epochs and batch 32, their code 100 and 16; the code is followed. Delta synapses
+with EventProp crashed once before (24 Nov, ring buffer overflow, 60% validation); `arfa_neuron` may do so again.
+
+Whole recordings make each trial as long as the longest recording (all are padded to it, as in their batches),
+so an epoch takes several times longer than with the 4 s crop. A 1-epoch smoke run of each config comes first.
