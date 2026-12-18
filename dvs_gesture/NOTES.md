@@ -3761,3 +3761,50 @@ Test procedure, fixed now, before any training: `ensemble.py --test --swa-epochs
 epoch (99): each seed alone and the ensemble of the six (mean softmax). One evaluation, only after the user's
 go-ahead; it would be the sixth evaluation of the test set in this project. Compared with the previous final
 models (`final_hidden.json`: 200 epochs, regulariser on both sides; 87.8% ± 1.8 single, 92.8% ensemble).
+
+## Test: final models with `regup` (`configs/final_regup.json`, seeds 1-6, epoch 99, 18 Dec)
+
+Training on Artemis (job 12412510, commit e3da0ed, runs `dvs_gesture_20261218_101310_final_regup_seed1-6`); test
+with `ensemble.py ... --test --swa-epochs 0` (job 12422290, A40, commit e3da0ed; work dir
+`$ARTEMIS_WORK/Experiments/dvs_gesture_test_ensemble_final_regup_seeds1-6`). The sixth evaluation of the test set,
+with the procedure fixed before training. Against the previous final models (`final_hidden`: the same network
+without `regup`, 200 epochs, workstation):
+
+| Seed | `final_hidden` (200 epochs) | `final_regup` (100 epochs) | Difference |
+|---|---|---|---|
+| 1 | 233 (88.3%) | 236 (89.4%) | +3 |
+| 2 | 228 (86.4%) | 231 (87.5%) | +3 |
+| 3 | 230 (87.1%) | 240 (90.9%) | +10 |
+| 4 | 233 (88.3%) | 228 (86.4%) | -5 |
+| 5 | 227 (86.0%) | 229 (86.7%) | +2 |
+| 6 | 240 (90.9%) | 225 (85.2%) | -15 |
+| Mean ± sd | 87.8% ± 1.8 | **87.7% ± 2.1** | -0.3 |
+| Ensemble of 6 | 245 (92.8%) | **240 (90.9%)** | -5 |
+
+Per class, single-seed mean and ensemble (`final_hidden` -> `final_regup`, of 24 each):
+
+| Class | Single mean | Ensemble |
+|---|---|---|
+| Hand clapping | 71.5% -> 69.4% | 19 -> 18 |
+| Air drums | 66.0% -> 61.8% | 18 -> 13 |
+| Air guitar | 66.0% -> 72.2% | 18 -> 22 |
+| Arm roll | 87.5% -> 79.2% | 22 -> 20 |
+| Other gestures | 86.8% -> 93.8% | 24 -> 23 |
+| The six rotations and waves | 96-100% | 24 |
+
+Ensemble per subject (`final_hidden` -> `final_regup`): 24: 32 -> 32 of 33, 25: 17 -> 20 of 22, 26: 47 -> 43 of 55,
+27: 43 -> 40 of 44, 28: 52 -> 50 of 55, 29: 54 -> 55 of 55.
+
+* **Single models are as good as before: 87.7% ± 2.1 against 87.8% ± 1.8**, with half the epochs. The cross-
+  validation gain of `regup` (+2.4 recordings, about +2 points) does not show on the test set. Seed-to-seed
+  spread (225-240) is larger than any difference between the two configurations.
+* **The ensemble is lower: 90.9% against 92.8%** (5 recordings). It gains only +3.2 points over the mean single
+  model (before: +5.0) and does not beat the best seed (seed 3, 240). The errors of the six seeds overlap more.
+* The difference is not only `regup`: the old models trained 200 epochs on the workstation, these 100 on the A40
+  (`cv8_long` found no gain from 200 epochs with `regup`; the A40 was 1-5 recordings lower than the workstation
+  in most `regup` folds).
+* The errors stay in the same classes: of the 24 ensemble errors, air drums 11, clapping 6, arm roll 4. Air drums
+  are worse (13 of 24 in the ensemble), air guitar better (22). The six rotations and waves are 24 of 24.
+* **Final result of the EventProp network: 87.7% ± 2.1 single model (6 seeds), 90.9% for the ensemble of 6.**
+  `final_hidden` stays the best ensemble on test (92.8%), but it may not be chosen by its test result; the final
+  configuration was fixed on validation. Training of this model is closed.
