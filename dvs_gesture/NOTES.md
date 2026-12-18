@@ -3817,3 +3817,23 @@ its own such epoch. From `metrics.csv`: seed 1 epoch 95 (90.3%), seed 2 87 (91.0
 (89.5%), seed 5 82 (90.0%), seed 6 96 (91.0%); at epoch 99 the six are 87.7-90.1%. The training accuracy moves by
 1-3 points from epoch to epoch, so the choice is mostly noise. This is the seventh evaluation of the test set, asked
 for after the epoch-99 result was known: an analysis, not a replacement of the final result above.
+
+#### Result: the same as epoch 99
+
+Job 12423021 (A40, commit 594afb2), work dir `$ARTEMIS_WORK/Experiments/dvs_gesture_test_ensemble_final_regup_besttrain`.
+
+| Seed | Epoch 99 | Best training epoch | Difference |
+|---|---|---|---|
+| 1 | 236 (89.4%) | 236 (89.4%), epoch 95 | 0 |
+| 2 | 231 (87.5%) | 231 (87.5%), epoch 87 | 0 |
+| 3 | 240 (90.9%) | 240 (90.9%), epoch 90 | 0 |
+| 4 | 228 (86.4%) | 229 (86.7%), epoch 87 | +1 |
+| 5 | 229 (86.7%) | 227 (86.0%), epoch 82 | -2 |
+| 6 | 225 (85.2%) | 224 (84.8%), epoch 96 | -1 |
+| Mean ± sd | 87.7% ± 2.1 | 87.6% ± 2.2 | -0.3 |
+| Ensemble of 6 | 240 (90.9%) | 240 (90.9%) | 0 |
+
+* Picking the checkpoint by training accuracy changes nothing: at most 2 recordings per seed, and the ensemble
+  gets exactly the same recordings right in every class and subject. Over the last 20 epochs the learning rate
+  is near zero (cosine), so the weights barely move; epoch 99 is as good as any late checkpoint.
+* The final result stays the epoch-99 one: 87.7% ± 2.1 single, 90.9% ensemble.
