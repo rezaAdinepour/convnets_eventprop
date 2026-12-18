@@ -1,6 +1,9 @@
 """Validation (or test) accuracy of single runs, their weight averages (SWA) and seed ensembles.
 
     python ensemble.py WORK_DIR RUN_DIR [RUN_DIR ...] [--train | --test [--split-runs]]
+
+--best-train-epoch takes each run at its own epoch with the highest training accuracy in
+metrics.csv (the final runs have no validation split), instead of one epoch for all.
 """
 import argparse
 import csv
@@ -43,6 +46,15 @@ def logged_validation(run_dir, epoch):
                     if int(row["epoch"]) == epoch)
 
 
+def best_train_epoch(run_dir):
+    """Epoch with the highest training accuracy (augmented, logged during training); the first
+    one if several tie."""
+    with open(run_dir / "metrics.csv") as f:
+        rows = list(csv.DictReader(f))
+    best = max(rows, key=lambda r: int(r["train_correct"]) / int(r["train_total"]))
+    return int(best["epoch"])
+
+
 def mean_weights(run_dir, connections, epochs):
     return {c: np.mean([np.load(run_dir / "checkpoints" / f"{e}-{c}-weight.npy")
                         for e in epochs], axis=0) for c in connections}
@@ -59,6 +71,9 @@ def main():
     parser.add_argument("work_dir", type=Path)
     parser.add_argument("run_dirs", type=Path, nargs="+")
     parser.add_argument("--epoch", type=int, help="default: last epoch")
+    parser.add_argument("--best-train-epoch", action="store_true",
+                        help="each run at its epoch with the highest training accuracy "
+                             "(not with --epoch or SWA)")
     parser.add_argument("--swa-epochs", type=int, default=20,
                         help="0: no SWA")
     parser.add_argument("--test", action="store_true")
@@ -77,6 +92,8 @@ def main():
                         help="not with --test: put blocks of this length in random order")
     parser.add_argument("--data", type=Path, default=DATA_DIR)
     args = parser.parse_args()
+    if args.best_train_epoch and (args.epoch is not None or args.swa_epochs > 0):
+        parser.error("--best-train-epoch needs --swa-epochs 0 and no --epoch")
     if args.split_runs and not args.test:
         parser.error("--split-runs needs --test")
     if args.train and args.test:
@@ -163,15 +180,16 @@ def main():
     readouts = {}
     for d, c in zip(run_dirs, configs):
         name = f"seed{c['seed']}"
+        e = best_train_epoch(d) if args.best_train_epoch else epoch
         for pop in network.populations:
-            tau = d / "checkpoints" / f"{epoch}-{pop.name}-tau_mem.npy"
+            tau = d / "checkpoints" / f"{e}-{pop.name}-tau_mem.npy"
             if tau.exists():
                 pop.neuron.tau_mem = np.load(tau)
-        readouts[name] = predict(mean_weights(d, connections, [epoch]))
+        readouts[name] = predict(mean_weights(d, connections, [e]))
         correct = (readouts[name].argmax(axis=1) == y).sum()
         logged = ("" if args.test or args.train
-                  else f" (logged during training: {logged_validation(d, epoch)})")
-        print(f"{d.parent.name if d.name == 'train' else d.name}, epoch {epoch}: "
+                  else f" (logged during training: {logged_validation(d, e)})")
+        print(f"{d.parent.name if d.name == 'train' else d.name}, epoch {e}: "
               f"{correct}/{len(y)}{logged}")
         if args.swa_epochs > 0:
             readouts[f"{name}_swa"] = predict(mean_weights(d, connections, swa_epochs))
