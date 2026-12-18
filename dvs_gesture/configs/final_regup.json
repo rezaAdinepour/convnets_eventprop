@@ -1,0 +1,13 @@
+{
+  "base": "best.json",
+  "train_all": true,
+  "epochs": 100,
+  "runs": {
+    "final_regup_seed1": {"seed": 1},
+    "final_regup_seed2": {"seed": 2},
+    "final_regup_seed3": {"seed": 3},
+    "final_regup_seed4": {"seed": 4},
+    "final_regup_seed5": {"seed": 5},
+    "final_regup_seed6": {"seed": 6}
+  }
+}

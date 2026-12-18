@@ -3744,3 +3744,20 @@ the 6 new folds plus `regup_04-06_seed2` and `regup_10-12_seed2`). Folds 4-6 and
   not adopted, and `best.json` (`regup`) stays.
 * `grad_limit` 1000: passes the 4-pair screening; by the plan it would go to `cv8` with 2 seeds (12 more A40 runs).
 * Decision for the final models pending (user, 18 Dec). Nothing was evaluated on the test set.
+
+### Decision (18 Dec): the final models use `best.json` (`regup`), 100 epochs
+
+The rule set before the runs is kept: the hidden regulariser 1e-9 (+1.8 recordings) is not adopted, and
+`grad_limit` 1000 is not promoted (training is to close in December, and its 4-pair gain is weak evidence).
+Both are reported as results, not used. The final configuration is `best.json` unchanged: 24/24/16, 512 hidden,
+batch 16, lr 0.012 with 5 warmup epochs and cosine, `grad_limit` 200, the conv regulariser upper-limit only
+([0, 5e-9]) and the hidden regulariser two-sided (5e-9), target 100.
+
+`configs/final_regup.json`: `best.json` on all 23 training subjects (`train_all`), 100 epochs, seeds 1-6, on
+Artemis. 100 rather than 200 epochs because `cv8_long` found no gain from longer training; with 23 instead of
+20 subjects an epoch has about 15% more steps.
+
+Test procedure, fixed now, before any training: `ensemble.py --test --swa-epochs 0` on the six runs at the last
+epoch (99): each seed alone and the ensemble of the six (mean softmax). One evaluation, only after the user's
+go-ahead; it would be the sixth evaluation of the test set in this project. Compared with the previous final
+models (`final_hidden.json`: 200 epochs, regulariser on both sides; 87.8% ± 1.8 single, 92.8% ensemble).
