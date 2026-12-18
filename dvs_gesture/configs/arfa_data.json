@@ -6,6 +6,7 @@
   "test_every_epoch": true,
   "epochs": 100,
   "batch_size": 16,
+  "max_spikes": 12000,
   "lr": 0.0024,
   "lr_schedule": "constant",
   "warmup_epochs": 0,

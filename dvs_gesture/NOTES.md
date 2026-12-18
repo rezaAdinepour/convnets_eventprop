@@ -3950,3 +3950,8 @@ with EventProp crashed once before (24 Nov, ring buffer overflow, 60% validation
 
 Whole recordings make each trial as long as the longest recording (all are padded to it, as in their batches),
 so an epoch takes several times longer than with the 4 s crop. A 1-epoch smoke run of each config comes first.
+
+Smoke runs on the A40 (18 Dec, 1 epoch): `arfa_ours` works (trial 3999 ms, 56 s of training per epoch, test
+109/264 after epoch 0). The whole recordings make a trial of 18,454 ms (the longest recording); the busiest input
+neuron fires 5493 times in one recording, so `arfa_data` and `arfa_neuron` need `max_spikes` of at least 10,988:
+both now use 12,000 (our runs use 8000; 16/16/8 has fewer neurons, so the GPU memory is about the same).
