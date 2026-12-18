@@ -3857,6 +3857,6 @@ folds as one ensemble. Best validation epochs (from `metrics.csv`):
 | 21-23 | 57 (93.0%) | 49 (92.3%) |
 
 The maximum of a noisy validation curve is optimistic, and several fall early in training (epochs 11-31). The
-seventh and eighth looks at the test set (the eighth and ninth evaluations), asked for after the final result was
+eighth and ninth evaluations of the test set (one per seed), asked for after the final result was
 known: an analysis, not a replacement of the final result. These networks also saw 3 fewer subjects than the
 final models.
