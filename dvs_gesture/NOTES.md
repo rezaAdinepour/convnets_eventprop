@@ -3814,6 +3814,6 @@ Ensemble per subject (`final_hidden` -> `final_regup`): 24: 32 -> 32 of 33, 25: 
 The final runs have no validation split, so "best checkpoint" can only mean the epoch with the highest training
 accuracy (augmented, logged during training, `metrics.csv`). `ensemble.py --best-train-epoch` takes each run at
 its own such epoch. From `metrics.csv`: seed 1 epoch 95 (90.3%), seed 2 87 (91.0%), seed 3 90 (90.3%), seed 4 87
-(89.5%), seed 5 82 (90.0%), seed 6 96 (91.0%); at epoch 99 the six are 87.9-89.7%. The training accuracy moves by
+(89.5%), seed 5 82 (90.0%), seed 6 96 (91.0%); at epoch 99 the six are 87.7-90.1%. The training accuracy moves by
 1-3 points from epoch to epoch, so the choice is mostly noise. This is the seventh evaluation of the test set, asked
 for after the epoch-99 result was known: an analysis, not a replacement of the final result above.
