@@ -3648,3 +3648,99 @@ rates; `selectivity_hreg_04-06_seed1`, `selectivity_hreg_10-12_seed1`. Accuracy 
   later: the AvgVarExpWeight readout integrates the output voltage over the whole trial, which may favour
   steady drive from every hidden neuron; and EventProp gives a neuron no gradient for a recording in which it
   stays silent, which may make it hard to learn neurons that are silent for most gestures.
+
+## Results of 18 Dec: C1 promotion, `hidden_reg_ws`, `cv8_long`, C2
+
+All Artemis runs at commit 6bf9dcc (`cv8_long` 400 epochs: 61dacac and 9455060), the workstation runs at
+9ed474b-4239329 (only NOTES and the analysis scripts changed in between, none of the training code). Clean trees
+apart from untracked files. Validation is the mean of the last 20 epochs; gains are paired, in recordings, and
+only within one machine.
+
+### C1 promotion: hidden regulariser 1e-9 on all 8 folds, 2 seeds (A40)
+
+References: `regup` on the A40, seed 1 (`regup_cv8.json` + `regup_04-06_seed1`) and seed 2 (`regup_cv8_seed2.json`,
+the 6 new folds plus `regup_04-06_seed2` and `regup_10-12_seed2`). Folds 4-6 and 10-12 are the C1 screening runs.
+
+| Fold | `regup` s1 / s2 | 1e-9 s1 / s2 | Gain s1 | Gain s2 |
+|---|---|---|---|---|
+| 1-3 | 91.6% / 90.6% | 90.3% / 88.6% | -2.0 | -3.1 |
+| 4-6 | 81.6% / 81.5% | 82.0% / 85.7% | +0.6 | +6.4 |
+| 7-9 | 95.3% / 88.7% | 91.0% / 91.2% | -6.2 | +3.5 |
+| 10-12 | 79.1% / 76.7% | 86.2% / 82.1% | +7.1 | +5.4 |
+| 13-15 | 89.6% / 86.7% | 89.3% / 87.0% | -0.5 | +0.5 |
+| 16-18 | 85.4% / 90.6% | 91.3% / 91.7% | +8.5 | +1.6 |
+| 19-20 | 92.7% / 93.8% | 95.2% / 95.3% | +2.2 | +1.4 |
+| 21-23 | 89.7% / 91.3% | 91.4% / 92.6% | +2.5 | +1.9 |
+| **Mean of the folds** | **88.1% / 87.5%** | **89.6% / 89.3%** | **+1.5** | **+2.2** |
+
+* Over the 16 pairs the mean gain is **+1.8 recordings**, just under the +2 of the rule. 12 of 16 pairs gain.
+  Per fold (both seeds averaged): +1.8, sd 3.0, about 1.7 standard errors from 0.
+* The screening pairs (folds 4-6 and 10-12) give +4.8; the 12 new pairs only **+0.85**. The screening folds
+  were where `regup` was weakest, so part of the first gain was the choice of folds and references.
+* Training is higher in all 16 pairs: last-20 train 88.6% / 88.1% (`regup`) against 90.6% / 90.4% (1e-9),
+  train loss at epoch 99 0.37-0.45 against 0.31-0.35. The fit improves every time; validation follows only partly.
+* conv3 on validation at epoch 99: 29-38 spikes per neuron (`regup` 37-47); hidden unchanged (81-114).
+
+### `hidden_reg_ws`: 1e-9 and 5e-10 on the workstation
+
+| Fold, seed | `regup` | 1e-9 (gain over `regup`) | 5e-10 (gain over 1e-9) | conv3: `regup` / 1e-9 / 5e-10 |
+|---|---|---|---|---|
+| 4-6, 1 | 83.5% | 84.1% (+0.8) | 80.2% (-6.0) | 36.8 / 28.7 / 23.6 |
+| 10-12, 1 | 78.2% | 86.7% (+8.5) | 86.4% (-0.4) | 44.4 / 36.7 / 28.2 |
+| 4-6, 2 | 83.6% | 84.9% (+2.1) | 84.4% (-0.8) | 37.3 / 30.5 / 20.6 |
+| 10-12, 2 | 82.2% | 84.5% (+2.4) | 88.2% (+3.7) | 47.4 / 38.2 / 33.5 |
+| **Mean gain** | | **+3.4** | **-0.9** | |
+
+(conv3: validation spikes per neuron at epoch 99.)
+
+* 1e-9 repeats on the workstation on the screening folds: +3.4 recordings, all four pairs positive, train
+  89.0% to 90.8-92.3%. Same folds as the screening, so it confirms the gain there, not on the other folds.
+* 5e-10 is rejected: -0.9 recordings against 1e-9, and conv3 falls under 25 spikes in two runs.
+* Together with the A40 pairs, 1e-9 gains +2.2 recordings over 20 pairs; but the rule was set for the 16 A40
+  pairs, and the gain outside the screening folds is +0.85.
+
+### `cv8_long`: 200 and 400 epochs (A40, seed 1)
+
+| Fold | 100 epochs | 200 epochs | 400 epochs | Gain 200 | Gain 400 |
+|---|---|---|---|---|---|
+| 1-3 | 91.6% | 86.6% | 88.2% | -7.7 | -5.2 |
+| 4-6 | 81.6% | 82.9% | 84.2% | +2.0 | +3.9 |
+| 7-9 | 95.3% | 90.4% | 91.4% | -7.1 | -5.6 |
+| 10-12 | 79.1% | 83.5% | 80.5% | +4.4 | +1.4 |
+| 13-15 | 89.6% | 88.9% | 87.1% | -1.1 | -3.8 |
+| 16-18 | 85.4% | 89.4% | 83.6% | +5.7 | -2.6 |
+| 19-20 | 92.7% | 94.8% | 92.7% | +1.9 | 0.0 |
+| 21-23 | 89.7% | 93.6% | 93.4% | +5.7 | +5.4 |
+| **Mean of the folds** | **88.1%** | **88.8%** | **87.7%** | **+0.5** | **-0.8** |
+
+* Both lengths fail the +2 rule: **100 epochs stays**.
+* Last-20 train accuracy: 88.6% at 100 epochs, 90.6% at 200, 90.9% at 400. Four times the epochs lift the fit
+  by only about 2 points, so the underfit is not a matter of training time (see B1-B3).
+
+### C2: the adjoint clamp (A40, folds 4-6 and 10-12, seeds 1 and 2)
+
+| Fold, seed | `regup` (`grad_limit` 200) | 1000 (gain) | 1e5 (gain) |
+|---|---|---|---|
+| 4-6, 1 | 81.6% | 81.0% (-0.9) | 81.3% (-0.5) |
+| 4-6, 2 | 81.5% | 83.6% (+3.2) | 82.6% (+1.6) |
+| 10-12, 1 | 79.1% | 81.9% (+2.8) | 81.6% (+2.5) |
+| 10-12, 2 | 76.7% | 81.4% (+4.7) | 78.7% (+2.0) |
+| **Mean gain** | | **+2.4** | **+1.4** |
+
+* 1e5 (clamp practically off) fails. 1000 passes the screening mean (+2.4), but by little and not
+  monotonically: loosening the clamp further gains less. Training hardly moves (last-20 train 89.1-90.5%
+  against 88.5-89.4%; train loss 0.33-0.37 against 0.37-0.40) and the rates are those of `regup`.
+* Every candidate tested against these four references gains (C1 1e-9 +4.8, 2e-10 +2.5, C2 +2.4 and +1.4), and
+  C1 shrank from +4.8 to +0.85 on new folds; the references, `regup_10-12_seed2` (76.7%) above all, look like low
+  draws. With seed noise of about 3.8 recordings per pair, a 4-pair mean has a standard error of about 1.9.
+* No instability with the looser clamps: no loss spikes, the adjoint limits scale with `grad_limit` as expected.
+
+### Where this leaves the final configuration
+
+* Length: 100 epochs (decided by the rule).
+* 5e-10 and the clamp off: rejected.
+* Hidden regulariser 1e-9: +1.8 recordings over the 16 A40 pairs, under the +2 of the rule; it improves the fit
+  in every pair and the workstation repeats it on the screening folds. By the rule set before the runs it is
+  not adopted, and `best.json` (`regup`) stays.
+* `grad_limit` 1000: passes the 4-pair screening; by the plan it would go to `cv8` with 2 seeds (12 more A40 runs).
+* Decision for the final models pending (user, 18 Dec). Nothing was evaluated on the test set.
