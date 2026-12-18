@@ -3860,3 +3860,56 @@ The maximum of a noisy validation curve is optimistic, and several fall early in
 eighth and ninth evaluations of the test set (one per seed), asked for after the final result was
 known: an analysis, not a replacement of the final result. These networks also saw 3 fewer subjects than the
 final models.
+
+#### Result: the best validation checkpoints are not better (jobs 12423178, 12423216, commit a5f3af9)
+
+Work dirs `$ARTEMIS_WORK/Experiments/dvs_gesture_test_ensemble_regup_bestval_seed1` and `_seed2`. Test accuracy per
+fold network (best validation epoch in brackets):
+
+| Fold | Seed 1 | Seed 2 |
+|---|---|---|
+| 1-3 | 85.2% (83) | 86.4% (50) |
+| 4-6 | 86.7% (64) | 84.5% (47) |
+| 7-9 | 87.5% (24) | 82.6% (17) |
+| 10-12 | 87.1% (74) | 85.2% (17) |
+| 13-15 | 84.8% (45) | 83.0% (51) |
+| 16-18 | 87.5% (31) | 87.9% (67) |
+| 19-20 | 83.0% (24) | 79.9% (11) |
+| 21-23 | 83.7% (57) | 80.7% (49) |
+| Mean ± sd | 85.7% ± 1.8 | 83.8% ± 2.7 |
+| Ensemble of the 8 | 239 (90.5%) | 233 (88.3%) |
+
+### The three test evaluations of the `regup` network side by side
+
+| Evaluation | Networks | Checkpoint | Single, mean ± sd (range) | Ensemble |
+|---|---|---|---|---|
+| Final result | 6 seeds, 23 subjects | epoch 99 | **87.7% ± 2.1** (85.2-90.9%) | **240 (90.9%)**, 6 |
+| Best training epoch | the same 6 | epochs 82-96 | 87.6% ± 2.2 (84.8-90.9%) | 240 (90.9%), 6 |
+| Best validation epoch, seed 1 | 8 folds, 20 subjects each | epochs 24-83 | 85.7% ± 1.8 (83.0-87.5%) | 239 (90.5%), 8 |
+| Best validation epoch, seed 2 | 8 folds, 20 subjects each | epochs 11-67 | 83.8% ± 2.7 (79.9-87.9%) | 233 (88.3%), 8 |
+
+Ensembles per class (of 24): epoch 99 / best training / best validation seed 1 / seed 2:
+
+| Class | Ep. 99 | Best train | Best val s1 | Best val s2 |
+|---|---|---|---|---|
+| Hand clapping | 18 | 18 | 18 | 17 |
+| Right hand wave | 24 | 24 | 24 | 24 |
+| Left hand wave | 24 | 24 | 23 | 24 |
+| Right arm cw | 24 | 24 | 24 | 23 |
+| Right arm ccw | 24 | 24 | 24 | 23 |
+| Left arm cw | 24 | 24 | 23 | 22 |
+| Left arm ccw | 24 | 24 | 23 | 24 |
+| Arm roll | 20 | 20 | 22 | 19 |
+| Air drums | 13 | 13 | 18 | 13 |
+| Air guitar | 22 | 22 | 16 | 20 |
+| Other gestures | 23 | 23 | 24 | 24 |
+
+* **The final result stays: 87.7% ± 2.1 single, 90.9% ensemble.** Neither way of picking a checkpoint does better.
+* The best-validation networks are 2-4 points lower as single models (84.7% ± 2.5 over all 16). Two things differ
+  at once: they saw 20 instead of 23 subjects, and the best validation epoch is often early (11-31 in 6 of 16),
+  where the network is less trained. The fold runs were not tested at epoch 99, so the two cannot be separated.
+* The best validation accuracy says little about the test: fold 7-9 seed 1 (96.5% validation) tests at 87.5%,
+  fold 10-12 seed 1 (82.8%) at 87.1%; the folds differ in difficulty, and the maximum of a noisy curve is
+  optimistic.
+* Ensembles of 8 fold networks come close to the 6 final models with seed 1 (90.5%) but not with seed 2 (88.3%).
+  The errors are always in the same classes: air drums, clapping, arm roll, air guitar.
