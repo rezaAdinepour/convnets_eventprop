@@ -3958,3 +3958,21 @@ both now use 12,000 (our runs use 8000; 16/16/8 has fewer neurons, so the GPU me
 With `max_spikes` 12,000 both run (A40, commit fa551d8, 1 epoch): `arfa_data` 186 s per epoch (test 50/264 after
 epoch 0), `arfa_neuron` 245 s (64/264); no ring buffer error in the first epoch (the delta crash of 24 Nov came at
 epoch 72). Full runs: about 5.2 h (`arfa_data`), 6.8 h (`arfa_neuron`) and 2 h (`arfa_ours`) each, one run per GPU.
+
+First full runs (18 Dec, jobs 12428282/5/7): `arfa_neuron` seed 1 crashed in epoch 18 (after 1 h 46 min; test
+47.0% at epoch 17) with a ring buffer violation in the hidden layer, the same failure as on 24 Nov: one hidden
+neuron fired more spikes than its ring holds. The ring of each neuron must hold the spikes of the trial being
+read backwards and of the trial being written, so with 12,000 one neuron may fire at most about 6000 times in
+an 18.5 s trial (over 300 Hz). The strict buffer check stops the run instead of dropping spikes silently, so no
+wrong gradient was used. The epochs of `arfa_neuron` also grow slower as activity grows (6-7.6 min on average,
+14 min at the crash), so 100 epochs do not fit in 12 h.
+
+Ring memory, measured on `arfa_neuron` seed 2 (A40, epoch 20): 13,867 of 46,068 MiB of GPU memory and 29.9 GB
+peak host memory with `max_spikes` 12,000. This matches the rings of `event_prop_compiler.py`: per neuron
+`batch x max_spikes` spike times (4 bytes), plus one saved variable (4 bytes) for the LIF layers, i.e.
+16 x (2312 x 4 + 7848 x 8) bytes = 1.10 MiB per unit of `max_spikes` (13,190 MiB at 12,000; about 680 MiB for
+the rest). `arfa_neuron` now uses 36,000: about 40,250 MiB, leaving about 5.8 GiB of the A40 free; host memory
+at most about 56 GB of the 80 GB asked for, if the host copies of the rings are touched. `max_spikes` only sizes
+the buffers and does not change the computation, so the run is the same as before until the old limit would have
+been hit. All three seeds of `arfa_neuron` were cancelled and started again with 36,000 and a 3-day time limit;
+`arfa_data` (exponential synapses, no crash) and `arfa_ours` keep 12,000 and 12 h.
