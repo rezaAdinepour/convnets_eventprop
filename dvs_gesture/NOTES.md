@@ -3955,3 +3955,6 @@ Smoke runs on the A40 (18 Dec, 1 epoch): `arfa_ours` works (trial 3999 ms, 56 s 
 109/264 after epoch 0). The whole recordings make a trial of 18,454 ms (the longest recording); the busiest input
 neuron fires 5493 times in one recording, so `arfa_data` and `arfa_neuron` need `max_spikes` of at least 10,988:
 both now use 12,000 (our runs use 8000; 16/16/8 has fewer neurons, so the GPU memory is about the same).
+With `max_spikes` 12,000 both run (A40, commit fa551d8, 1 epoch): `arfa_data` 186 s per epoch (test 50/264 after
+epoch 0), `arfa_neuron` 245 s (64/264); no ring buffer error in the first epoch (the delta crash of 24 Nov came at
+epoch 72). Full runs: about 5.2 h (`arfa_data`), 6.8 h (`arfa_neuron`) and 2 h (`arfa_ours`) each, one run per GPU.
