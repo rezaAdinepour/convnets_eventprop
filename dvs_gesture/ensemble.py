@@ -3,7 +3,10 @@
     python ensemble.py WORK_DIR RUN_DIR [RUN_DIR ...] [--train | --test [--split-runs]]
 
 --best-train-epoch takes each run at its own epoch with the highest training accuracy in
-metrics.csv (the final runs have no validation split), instead of one epoch for all.
+metrics.csv (the final runs have no validation split), instead of one epoch for all;
+--best-val-epoch at its epoch with the highest validation accuracy (runs with a validation
+split, e.g. the cv8 folds on the test set with --split-runs). Runs of several folds go together
+on the test set; columns are named by run when seeds repeat.
 """
 import argparse
 import csv
@@ -46,12 +49,12 @@ def logged_validation(run_dir, epoch):
                     if int(row["epoch"]) == epoch)
 
 
-def best_train_epoch(run_dir):
-    """Epoch with the highest training accuracy (augmented, logged during training); the first
-    one if several tie."""
+def best_epoch(run_dir, split):
+    """Epoch with the highest accuracy on split ("train": augmented, logged during training;
+    "val": validation); the first one if several tie."""
     with open(run_dir / "metrics.csv") as f:
         rows = list(csv.DictReader(f))
-    best = max(rows, key=lambda r: int(r["train_correct"]) / int(r["train_total"]))
+    best = max(rows, key=lambda r: int(r[f"{split}_correct"]) / int(r[f"{split}_total"]))
     return int(best["epoch"])
 
 
@@ -74,6 +77,9 @@ def main():
     parser.add_argument("--best-train-epoch", action="store_true",
                         help="each run at its epoch with the highest training accuracy "
                              "(not with --epoch or SWA)")
+    parser.add_argument("--best-val-epoch", action="store_true",
+                        help="each run at its epoch with the highest validation accuracy "
+                             "(not with --epoch or SWA)")
     parser.add_argument("--swa-epochs", type=int, default=20,
                         help="0: no SWA")
     parser.add_argument("--test", action="store_true")
@@ -92,8 +98,11 @@ def main():
                         help="not with --test: put blocks of this length in random order")
     parser.add_argument("--data", type=Path, default=DATA_DIR)
     args = parser.parse_args()
-    if args.best_train_epoch and (args.epoch is not None or args.swa_epochs > 0):
-        parser.error("--best-train-epoch needs --swa-epochs 0 and no --epoch")
+    best_split = "train" if args.best_train_epoch else "val" if args.best_val_epoch else None
+    if args.best_train_epoch and args.best_val_epoch:
+        parser.error("give --best-train-epoch or --best-val-epoch, not both")
+    if best_split and (args.epoch is not None or args.swa_epochs > 0):
+        parser.error("--best-train-epoch and --best-val-epoch need --swa-epochs 0 and no --epoch")
     if args.split_runs and not args.test:
         parser.error("--split-runs needs --test")
     if args.train and args.test:
@@ -107,7 +116,9 @@ def main():
 
     run_dirs = [train_dir(d) for d in args.run_dirs]
     configs = [load_run_config(d, args.test, args.split_runs) for d in run_dirs]
-    shared = [{k: v for k, v in c.items() if k not in PER_RUN} for c in configs]
+    # on the test set, runs of different folds may go together
+    per_run = PER_RUN + (("val_subjects",) if args.test else ())
+    shared = [{k: v for k, v in c.items() if k not in per_run} for c in configs]
     for d, s in zip(run_dirs[1:], shared[1:]):
         different = sorted(k for k in set(s) | set(shared[0]) if s.get(k) != shared[0].get(k))
         if different:
@@ -178,17 +189,18 @@ def main():
         return readout[output_pop]
 
     readouts = {}
+    seeds = [c["seed"] for c in configs]
     for d, c in zip(run_dirs, configs):
-        name = f"seed{c['seed']}"
-        e = best_train_epoch(d) if args.best_train_epoch else epoch
+        name = f"seed{c['seed']}" if len(set(seeds)) == len(seeds) else c.get("run", d.name)
+        e = best_epoch(d, best_split) if best_split else epoch
         for pop in network.populations:
             tau = d / "checkpoints" / f"{e}-{pop.name}-tau_mem.npy"
             if tau.exists():
                 pop.neuron.tau_mem = np.load(tau)
         readouts[name] = predict(mean_weights(d, connections, [e]))
         correct = (readouts[name].argmax(axis=1) == y).sum()
-        logged = ("" if args.test or args.train
-                  else f" (logged during training: {logged_validation(d, e)})")
+        logged = ("" if (args.test or args.train) and best_split != "val"
+                  else f" (validation logged during training: {logged_validation(d, e)})")
         print(f"{d.parent.name if d.name == 'train' else d.name}, epoch {e}: "
               f"{correct}/{len(y)}{logged}")
         if args.swa_epochs > 0:

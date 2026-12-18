@@ -3837,3 +3837,26 @@ Job 12423021 (A40, commit 594afb2), work dir `$ARTEMIS_WORK/Experiments/dvs_gest
   gets exactly the same recordings right in every class and subject. Over the last 20 epochs the learning rate
   is near zero (cosine), so the weights barely move; epoch 99 is as good as any late checkpoint.
 * The final result stays the epoch-99 one: 87.7% ± 2.1 single, 90.9% ensemble.
+
+### Analysis asked for after the test: best validation checkpoints (18 Dec)
+
+The final runs have no validation split, so this uses the `regup` fold runs on the A40 (each trained on 20
+subjects, 100 epochs): seed 1 (`regup_cv8.json` + `regup_04-06_seed1`) and seed 2 (`regup_cv8_seed2.json`), each at
+its epoch with the highest validation accuracy (`ensemble.py --test --split-runs --best-val-epoch`), each seed's 8
+folds as one ensemble. Best validation epochs (from `metrics.csv`):
+
+| Fold | Seed 1: epoch (validation) | Seed 2: epoch (validation) |
+|---|---|---|
+| 1-3 | 83 (93.5%) | 50 (92.2%) |
+| 4-6 | 64 (83.1%) | 47 (85.1%) |
+| 7-9 | 24 (96.5%) | 17 (92.3%) |
+| 10-12 | 74 (82.8%) | 17 (81.8%) |
+| 13-15 | 45 (90.9%) | 51 (89.0%) |
+| 16-18 | 31 (90.9%) | 67 (92.3%) |
+| 19-20 | 24 (95.5%) | 11 (97.7%) |
+| 21-23 | 57 (93.0%) | 49 (92.3%) |
+
+The maximum of a noisy validation curve is optimistic, and several fall early in training (epochs 11-31). The
+seventh and eighth looks at the test set (the eighth and ninth evaluations), asked for after the final result was
+known: an analysis, not a replacement of the final result. These networks also saw 3 fewer subjects than the
+final models.
