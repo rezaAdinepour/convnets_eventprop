@@ -3976,3 +3976,36 @@ at most about 56 GB of the 80 GB asked for, if the host copies of the rings are 
 the buffers and does not change the computation, so the run is the same as before until the old limit would have
 been hit. All three seeds of `arfa_neuron` were cancelled and started again with 36,000 and a 3-day time limit;
 `arfa_data` (exponential synapses, no crash) and `arfa_ours` keep 12,000 and 12 h.
+
+### Results of the Arfa-protocol runs (A40, 18-19 Dec)
+
+Test accuracy (264 recordings) after each epoch; "best" is the epoch chosen on the test set, as Arfa et al. did,
+and is the number to set against their 95.07%. Training on all 1077 training recordings, no validation.
+
+| Config | Seed | Last epoch | Mean of the last 20 | Best (epoch) | Train, last epoch | Hours |
+|---|---|---|---|---|---|---|
+| `arfa_ours` | 1 | 88.6% | 88.6% | 89.4% (58) | 99.4% | 2.5 |
+| | 2 | 79.5% | 80.0% | 85.6% (40) | 99.8% | 2.6 |
+| | 3 | 84.5% | 84.3% | 87.1% (36) | 99.1% | 2.5 |
+| | mean | **84.2%** | 84.3% | **87.4%** | | |
+| `arfa_data` | 1 | 70.8% | 69.0% | 71.2% (91) | 80.5% | 6.6 |
+| | 2 | 76.9% | 78.1% | 79.5% (93) | 84.1% | 6.9 |
+| | 3 | 68.2% | 67.7% | 70.5% (95) | 81.2% | 6.5 |
+| | mean | **72.0%** | 71.6% | **73.7%** | | |
+
+* `arfa_ours` is `best.json` on all training data without augmentation; it differs from the final models
+  (`final_regup`, 87.7% at epoch 99, 6 seeds) only there. Without augmentation it fits the training set almost
+  completely (99.1-99.8%) and the test accuracy falls by 3.5 points at the last epoch. Even with the epoch chosen on
+  the test set it reaches 87.4% (best seed 89.4%), not 95%.
+* `arfa_data` (their data and training settings with our neuron) underfits: 80.5-84.1% on the training set, and
+  the best test epochs are the last ones (91-95), so 100 epochs at the constant Adam 2.4e-3 are too few for
+  EventProp here. Whole recordings also cost 2.6 times the time of `arfa_ours`.
+* So under Arfa et al.'s own protocol EventProp stays 8 points (our data and settings) to 21 points (theirs)
+  below their surrogate-gradient result: the gap is not explained by their protocol.
+
+`arfa_neuron` with `max_spikes` 36,000 (job 12435798): the first epochs repeat those with 12,000 up to GPU float
+rounding (seed 1: test 64, 78, 94, 97, 92, 98 against 64, 76, 88, 92, 92, 97 of 264), so the larger ring does
+not change the computation. But all three seeds were killed by the host memory limit (80 GB, MaxRSS 83.9 GB) after
+1-6 epochs: the host side grows far more with `max_spikes` than the estimate above (29.9 GB with 12,000). The
+cause in mlGeNN/PyGeNN is not established; the nodes have 979 GB for two A40s, so the runs were started again
+with 300 GB of host memory and nothing else changed.
