@@ -4007,5 +4007,5 @@ and is the number to set against their 95.07%. Training on all 1077 training rec
 rounding (seed 1: test 64, 78, 94, 97, 92, 98 against 64, 76, 88, 92, 92, 97 of 264), so the larger ring does
 not change the computation. But all three seeds were killed by the host memory limit (80 GB, MaxRSS 83.9 GB) after
 1-6 epochs: the host side grows far more with `max_spikes` than the estimate above (29.9 GB with 12,000). The
-cause in mlGeNN/PyGeNN is not established; the nodes have 979 GB for two A40s, so the runs were started again
+cause in mlGeNN/PyGeNN is not established; the nodes have 979 GB for two A40s, so the runs are started again
 with 300 GB of host memory and nothing else changed.
