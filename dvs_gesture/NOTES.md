@@ -4041,3 +4041,192 @@ Each step towards Arfa et al.'s conditions makes EventProp worse, not better; th
 for EventProp (unstable, one seed in three collapses). The gap to 95% is not their protocol (choosing the epoch on
 the test set adds 1.7-10.7 points here but leaves every config far below 95%); it is the learning rule on this
 network, as the surrogate-gradient controls on our own network already showed.
+
+## Appendix: branches deleted on 20 Dec 2026
+
+The public cleanup kept `feat/dvs-gesture-mlgenn3-core` as the one branch of this project (with `main`,
+Thomas's upstream). `feat/arfa-protocol`, `feat/lr-schedule` and `feat/surrogate-control` were already merged into
+it, so their notes are above. `fix/mlgenn3-compatibility` (MNIST `LatencyInput` for mlGeNN 3, root `.gitignore`)
+was merged on 20 Dec. The other branches were deleted after their results were copied here; their last commits
+are given so they can still be found while git keeps them.
+
+### `feat/hard-examples` (last commit 3784c68): stage 13, rejected
+
+
+Result (fold 1, last-20-epoch means; validation in recordings of 143):
+
+| Run | Train (drawn, augmented) | Validation | Against `hidden_512` |
+|---|---|---|---|
+| `hidden_512_seed1` | 83.3% | 133.4 (93.3%) | |
+| `hidden_512_seed2` | 83.8% | 132.2 (92.4%) | |
+| `hard_25_seed1` | 80.7% | 133.5 (93.4%) | +0.1 |
+| `hard_25_seed2` | 80.2% | 134.1 (93.8%) | +1.9 |
+| `hard_50_seed1` | 76.7% | 135.2 (94.5%) | +1.8 |
+| `hard_50_seed2` | 76.8% | 131.2 (91.8%) | -1.0 |
+
+Validation in 20-epoch means, epochs 40-59 / 60-79 / 80-99: base 127.2 / 131.9 / 133.4 and
+129.3 / 131.8 / 132.2; `hard_25` 128.0 / 131.7 / 133.5 and 129.9 / 131.8 / 134.1; `hard_50`
+129.1 / 133.6 / 135.2 and 127.8 / 130.7 / 131.2.
+
+* Rejected by the +2 rule: λ = 0.25 gains +1.0 on average, λ = 0.5 +0.4. λ = 0.25 is level or
+  better in both seeds, the only change since Stage 9 that is, but the gain is within the
+  seed-to-seed spread of the base (1.2). λ = 0.5 splits: the best last-20 mean so far on
+  seed 1, worse on seed 2 (130-132 over its last 20 epochs).
+* Clapping stays the hardest training class to the end (mean hardness 0.56-0.63 at epoch 99,
+  drawn 102-122 times per epoch against 85 for an even share); air drums, air guitar and other
+  follow (0.40-0.48); the arm rotations are easiest (0.08-0.22). Showing clapping more often
+  does not make it easy, so its errors look like a limit of the input or the model rather
+  than of how often it is seen.
+* λ = 0.25 is still rising at the end (+1.8 and +2.3 from epochs 60-79 to 80-99, against +1.5
+  and +0.4 for the base); a 200-epoch or fold-2 comparison would settle it, but on this
+  evidence it is not worth the default.
+
+### `feat/mirror-aug` (last commit 17c97dc): stage 15, not adopted
+
+classes. `aug_mirror` (stage 15) does flip, and swaps those labels too.
+
+## Stage 15: mirroring as augmentation (`configs/mirror.json`)
+
+On branch `feat/mirror-aug`. `--aug-mirror 0.5` (`aug_mirror`) mirrors each training recording left
+to right with probability 0.5 per epoch and swaps the labels of the left and right classes
+(`data.MIRRORED_LABEL`, checked in diagnostics 5). It draws from its own random generator, so shift,
+zoom and rotation are the same as in the runs without it. Validation is not mirrored.
+
+Runs: 512 hidden neurons, 100 epochs, lr 0.012, folds 1 and 2, seeds 1 and 2, against the same
+network without mirroring (`cosine_lr_0.012`):
+
+| Baseline | Seed 1 | Seed 2 |
+|---|---|---|
+| Fold 1 | 134.2/143 (93.8%) | 132.7/143 (92.8%) |
+| Fold 2 | 136.3/153 (89.1%) | 135.9/153 (88.9%) |
+
+Accepted if the mean paired gain of the last-20-epoch validation is at least +2 recordings. Fold 2
+has the mirrored guitars of subject 2 (9 errors in 10 predictions), so a gain is expected there;
+fold 1 has no mirrored player and shows what the augmentation costs.
+
+Result (last-20-epoch validation, recordings and %):
+
+| Pair | Baseline | Mirror 50% | Gain |
+|---|---|---|---|
+| Fold 1, seed 1 | 134.2 (93.8%) | 131.9 (92.3%) | -2.25 |
+| Fold 1, seed 2 | 132.7 (92.8%) | 134.2 (93.8%) | +1.45 |
+| Fold 2, seed 1 | 136.3 (89.1%) | 137.9 (90.1%) | +1.55 |
+| Fold 2, seed 2 | 135.9 (88.9%) | 139.7 (91.3%) | +3.75 |
+
+Mean gain +1.1 recordings (+0.7 points): fold 1 -0.4, fold 2 +2.65. **Below +2, so not accepted at
+100 epochs.** The gain is on fold 2, where it was expected; on fold 1 the two seeds disagree.
+
+The mirrored runs learn more slowly. Their train accuracy at the end is 2.0-3.1 points lower (81.9-83.6%
+against 84.7-86.2%), and their validation is behind in epochs 20-59 in most blocks. From epochs 60-79 to
+80-99 validation still rises by 1.4-2.4 recordings in all four, against -0.6 to +0.7 in the
+baselines. A longer run might therefore favour mirroring, but this is not tested.
+
+Per class at the last epoch (`ensemble.py --swa-epochs 0`, `Experiments/readouts_mirror50_fold1` and
+`_fold2`, against `readouts_lr012_fold1` and `_fold2`; both folds, two seeds, 592 predictions):
+
+| Class | Baseline | Mirror 50% |
+|---|---|---|
+| Air guitar | 75.9% | 96.3% |
+| Air guitar, fold 2 only | 60.7% | 92.9% |
+| Hand clapping | 59.6% | 55.8% |
+| Air drums | 92.6% | 88.9% |
+| Other gestures | 81.5% | 79.6% |
+| All classes | 91.0% | 92.1% |
+| All without air guitar | 92.6% | 91.6% |
+
+* **The mirrored guitars are fixed.** At least 8 of the 10 guitar predictions of subject 2 are now
+  right (1 of 10 before): fold 2 has only 2 guitar errors left. Subject 2 goes from 88.9% to 96.3%
+  over all classes; subjects 1 and 3 do not change (101 -> 100 of 110, 74 -> 74 of 88).
+* The other classes lose 5 of 538 predictions (clapping -2, air drums -2, left arm cw -2, left arm
+  ccw -1, other -1, arm roll +2, right hand wave +1). Too few to call a real loss, but no sign of
+  a gain either.
+* The ensemble of the two seeds does not gain: 138 -> 136 on fold 1, 138 -> 139 on fold 2.
+* Fold 2 overstates the benefit: 5 of its 14 guitars are mirrored. In the 23 training subjects it is
+  10 of 98 guitars, about 1% of all recordings, so that is roughly the most it can add on average.
+
+**Decision: not adopted, and no longer run for now.** It repairs a real but rare failure. Clapping
+is the largest error left (23 of the 47 errors with mirroring) and mirroring does not help it.
+
+### `feat/aspect-aug` (last commit 1ec8a3d): stage 16, not adopted
+
+
+## Stage 16: aspect ratio as augmentation (`configs/aspect.json`)
+
+On branch `feat/aspect-aug`. New people clap in shapes the network has not seen (diagnostics 6): high
+with wide arms, low and flat, small in the middle. The zoom scales both axes together and never
+changes that shape. `--aug-aspect 1.5` (`aug_aspect`) stretches each training recording along one
+axis and shrinks it along the other by the same factor, so the area stays: the width to height ratio
+changes by a random factor between 1/1.5 and 1.5 per epoch, wide and tall equally often. Each axis
+alone changes by at most 1.22x, on top of the zoom of 0.8-1.2; the stretch is applied before the
+rotation. Labels stay. It applies to every class, not only to clapping.
+
+It draws from its own random generator, so shift, zoom and rotation are the same as in the
+baselines. Only one strength is tried: stage 12 showed that 1.5x on everything is level and 2x much
+worse.
+
+Runs: 512 hidden neurons, 100 epochs, lr 0.012, folds 1 and 2, seeds 1 and 2, against
+`cosine_lr_0.012`:
+
+| Baseline (last 20 epochs) | Seed 1 | Seed 2 |
+|---|---|---|
+| Fold 1 | 134.2/143 (93.8%) | 132.7/143 (92.8%) |
+| Fold 2 | 136.3/153 (89.1%) | 135.9/153 (88.9%) |
+
+Accepted if the mean paired gain of the last-20-epoch validation is at least +2 recordings. Clapping
+(59.6% at the last epoch) is the class it is meant for and is looked at either way.
+
+### Result: not adopted
+
+All four runs finished 100 epochs without errors; the settings differ from the baselines only in
+`aug_aspect`. Validation, mean of the last 20 epochs:
+
+| | Baseline | Aspect 1.5 | Gain (recordings) |
+|---|---|---|---|
+| Fold 1, seed 1 | 93.8% | 92.7% | -1.70 |
+| Fold 1, seed 2 | 92.8% | 91.5% | -1.90 |
+| Fold 2, seed 1 | 89.1% | 90.9% | +2.80 |
+| Fold 2, seed 2 | 88.9% | 90.5% | +2.45 |
+
+The mean gain is +0.4, below the +2 of the rule. The sign is the same for both seeds of a fold and
+opposite between the folds: it helps subjects 1-3 and hurts subjects 21-23. With two folds this
+cannot be told from chance in the choice of people. Training accuracy is 1.3-1.7 points lower in all
+four runs. Fold 2 still rises from epochs 60-79 to 80-99 (+2.4 and +2.6), fold 1 does not (-0.7 and
++0.8).
+
+Per class, last epoch, both folds and seeds together (592 predictions):
+
+| | Baseline | Aspect 1.5 |
+|---|---|---|
+| All | 91.0% | 91.4% |
+| Hand clapping | 59.6% | 59.6% |
+| Right hand wave | 98.1% | 98.1% |
+| Left hand wave | 96.3% | 98.1% |
+| Arm rotations (4 classes) | 100% | 99.5% |
+| Arm roll | 96.3% | 100% |
+| Air drums | 92.6% | 87.0% |
+| Air guitar | 75.9% | 83.3% |
+| Other gestures | 81.5% | 79.6% |
+
+* **Clapping does not move**, in either fold (80.8% in fold 1 and 38.5% in fold 2, both as before).
+  It was the class this was meant for. So a different width to height ratio, at least up to 1.5x,
+  is not what makes the claps of new people hard. It does not rule out other differences in shape,
+  such as where the hands are or how the arms are held.
+* The gain is in air guitar, mostly in fold 2 (60.7% to 71.4%), and air drums lose about as much.
+  The differences are 3-4 predictions per class, within what two seeds give.
+* Ensemble of the two seeds: 93.7% in fold 1 (baseline 96.5%) and 91.5% in fold 2 (90.2%).
+
+Next: augmentation has now been tried as stronger (12), mirrored (15) and stretched (16), and the
+last two go opposite ways on the two folds. Two folds, six people, are too few to judge such changes.
+Run the six missing folds of `cv8.json` with the present settings before trying anything else.
+
+### Branches from before this implementation
+
+* `feat/dvs-gesture-data` (bd0d4bc, 10 Nov): the first offline DVS Gesture data contract (`dvs_data.py`) and CPU
+  checks (`test_dvs_data.py`) in the repository root, replaced by `dvs_gesture/data.py`. No training result.
+* `feat/dvs-gesture-eventprop` (cebaa9c, 13 Nov) and `archive/dvs-gesture-eventprop-epoch5-cebaa9c` (same commit):
+  the first EventProp attempt, 56 commits of probe scripts (`dvs_eventprop_*_probe.py`, smoke and reference
+  scripts) in the repository root, ending with a seed-42 planning gate. Replaced by `dvs_gesture/`. The branch was
+  checked out in `Projects/convnets_eventprop`; that folder was left on the same commit, detached.
+* `archive/dvs-gesture-local-b4c9d3f` (b4c9d3f, 15 Nov): one commit off a57edf6 (multi-epoch training, 14 Nov)
+  that trained on whole gestures and recorded a held-out evaluation; not continued, this branch went on from
+  a57edf6 instead.
