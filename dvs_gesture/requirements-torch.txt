@@ -1,0 +1,9 @@
+# surrogate.py and sg_gradient_check.py need PyTorch and NumPy;
+# reference_rates.py also needs snnTorch, Brevitas, Tonic and Matplotlib
+--extra-index-url https://download.pytorch.org/whl/cu121
+torch==2.2.0+cu121
+numpy==1.26.4
+snntorch
+brevitas
+tonic
+matplotlib

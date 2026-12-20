@@ -29,10 +29,8 @@ import torch.nn.functional as F
 
 from surrogate import LAYERS, SLOPE, Network, load_cache, make_input
 
-# settings that change the forward pass; this script has the defaults only
-FORWARD = dict(encoding="evdownsampling", synapse="exponential", subtract_reset=False,
-               downsample="pool", hidden=True, readout="avg_var_exp_weight", readout_start_ms=None,
-               recurrent_weight_sd=0.0, adapt_beta=0.0, delay_layers=[], tau_layers=[])
+# surrogate.py models only these forward-pass settings
+FORWARD = dict(encoding="evdownsampling", synapse="exponential", subtract_reset=False)
 
 
 def read_check(folder):
@@ -45,8 +43,7 @@ def read_check(folder):
 
 def training_recordings(run_dir, config):
     """The encoded training recordings in the order of train.py and gradient_check.py."""
-    other = {k: config[k] for k, v in FORWARD.items() if config.get(k, v) not in (v, None)
-             and not (v == [] and not config.get(k))}
+    other = {k: config[k] for k, v in FORWARD.items() if config.get(k, v) != v}
     if other:
         raise SystemExit(f"{run_dir} uses settings this script does not have: {other}")
     log = (run_dir / "train.log").read_text()

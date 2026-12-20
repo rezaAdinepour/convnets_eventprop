@@ -1,7 +1,6 @@
 {
-  "base": "base.json",
+  "base": "best.json",
   "train_all": true,
-  "epochs": 200,
   "runs": {
     "final_seed1": {"seed": 1},
     "final_seed2": {"seed": 2},

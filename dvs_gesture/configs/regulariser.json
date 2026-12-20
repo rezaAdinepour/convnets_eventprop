@@ -1,9 +1,0 @@
-{
-  "base": "base.json",
-  "runs": {
-    "reg_off_seed1": {"reg_strength": [0, 0], "seed": 1},
-    "reg_off_seed2": {"reg_strength": [0, 0], "seed": 2},
-    "reg_weak_seed1": {"reg_strength": [5e-10, 5e-10], "seed": 1},
-    "reg_weak_seed2": {"reg_strength": [5e-10, 5e-10], "seed": 2}
-  }
-}

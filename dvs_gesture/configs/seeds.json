@@ -1,8 +1,0 @@
-{
-  "base": "base.json",
-  "runs": {
-    "seed1": {"seed": 1},
-    "seed2": {"seed": 2},
-    "seed3": {"seed": 3}
-  }
-}

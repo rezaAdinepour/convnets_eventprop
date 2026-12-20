@@ -26,12 +26,9 @@ import numpy as np
 from ml_genn.callbacks import Callback
 from ml_genn.serialisers import Numpy
 
-from data import (COUNT_LEVELS, DATA_DIR, EVDOWNSAMPLING_PARAMS, RESULTS_DIR,
-                  VALIDATION_SUBJECTS, encode_recordings, input_channels, load_dataset,
+from data import (DATA_DIR, EVDOWNSAMPLING_PARAMS, RESULTS_DIR, encode_recordings, load_dataset,
                   split_train_validation)
-from model import (CHANNELS, HIDDEN_SIZE, TAU_MEM_MS, TAU_SYN_MS, build_network,
-                   compile_for_training)
-from plots import train_dir
+from model import compile_for_training, network_from_config
 
 NO_CLIP = 1e20
 
@@ -161,47 +158,27 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
-    run_dir = train_dir(args.run_dir)
+    run_dir = args.run_dir.resolve()
     config = json.loads((run_dir / "run_config.json").read_text())
     if config.get("train_all"):
-        parser.error("Use a run with a validation split; it never saw these subjects' data")
-    if config.get("delay_layers") or config.get("tau_layers") or config.get("recurrent_weight_sd"):
-        parser.error("Only plain runs (no delays, learned tau or recurrence) are supported")
+        parser.error("Use a run with a validation split")
     epoch = args.epoch if args.epoch is not None else str(config["epochs"] - 1)
     batch_size = config["batch_size"]
     if batch_size < 2:
         parser.error("Needs batch size >= 2 (mlGeNN only reduces gradients across a batch)")
 
     dataset = load_dataset(args.data.resolve(), train=True)
-    train_idx, _ = split_train_validation(dataset, config.get("val_subjects",
-                                                              VALIDATION_SUBJECTS))
-    cache_dir = Path(config["cache_dir"]) if config.get("cache_dir") else None
-    # same call as train.py, so the cached encoding is reused
+    train_idx, _ = split_train_validation(dataset, config["val_subjects"])
+    # the same recordings and encoding as in training, so the cache is reused
     train_x, train_y, _ = encode_recordings(
-        dataset, train_idx, config["encoding"], "Encoding training", config.get("trial_ms"),
-        cache_dir, config.get("crop_ms"), config.get("evd_params", EVDOWNSAMPLING_PARAMS),
-        config.get("count_levels", COUNT_LEVELS))
+        dataset, train_idx, config["encoding"], "Encoding training", config.get("cache_dir"),
+        config.get("crop_ms"), config.get("evd_params", EVDOWNSAMPLING_PARAMS))
     rng = np.random.default_rng(args.seed)
     chosen = rng.permutation(len(train_x))[:args.batches * batch_size]
     x = [train_x[i] for i in chosen]
     y = np.asarray(train_y)[chosen]
 
-    network = build_network(config["input_buffer"],
-                            downsample=config.get("downsample", "pool"),
-                            hidden=config.get("hidden", True),
-                            tau_mem_ms=config.get("tau_mem_ms", TAU_MEM_MS),
-                            tau_syn_ms=config.get("tau_syn_ms", TAU_SYN_MS),
-                            tau_syn_conv_ms=config.get("tau_syn_conv_ms"),
-                            channels=config.get("channels", CHANNELS),
-                            synapse=config.get("synapse", "exponential"),
-                            subtract_reset=config.get("subtract_reset", False),
-                            readout=config.get("readout", "avg_var_exp_weight"),
-                            readout_start_ms=config.get("readout_start_ms"),
-                            input_channels=input_channels(
-                                config["encoding"], config.get("count_levels", COUNT_LEVELS)),
-                            adapt_beta=config.get("adapt_beta", 0.0),
-                            adapt_tau_ms=config.get("adapt_tau_ms", 500.0),
-                            hidden_size=config.get("hidden_size", HIDDEN_SIZE))
+    network = network_from_config(config, config["input_buffer"])
     key = int(epoch) if epoch.isdigit() else epoch
     network.load((key,), Numpy(str(run_dir / "checkpoints")))
     input_pop, output_pop = network.populations[0], network.populations[-1]
@@ -224,10 +201,10 @@ def main():
     def compile_model(grad_limit, folder):
         (out / folder).mkdir()
         os.chdir(out / folder)
-        return compile_for_training(network, config["example_timesteps"], grad_limit,
-                                    (0.0, 0.0), config["reg_target"], config["seed"],
-                                    learning_rate=0.0, batch_size=batch_size,
-                                    max_spikes=config["max_spikes"])
+        return compile_for_training(network, config["example_timesteps"], learning_rate=0.0,
+                                    batch_size=batch_size, max_spikes=config["max_spikes"],
+                                    grad_limit=grad_limit, reg_strength=(0.0, 0.0),
+                                    reg_target=config["reg_target"], seed=config["seed"])
 
     args_common = (x, y, batch_size, input_pop, output_pop)
     rows = []

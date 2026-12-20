@@ -1,10 +1,10 @@
 """Train the runs of a config one after another, then plot each of them.
 
-    python run.py configs/base.json
-    python run.py configs/regulariser.json --runs reg_off_seed1 reg_weak_seed1
-    python run.py configs/base.json --epochs 2 --warmup-epochs 1
+    python run.py configs/best.json
+    python run.py configs/cv8.json --runs cv_04-06 cv_10-12
+    python run.py configs/best.json --seed 2 --epochs 50
 
-Any other option (e.g. --epochs) is passed on to train.py and overrides the config.
+Other options are passed on to train.py and override the config.
 """
 import argparse
 import json

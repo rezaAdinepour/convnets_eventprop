@@ -1,5 +1,8 @@
 {
-  "base": "best_before_regup.json",
+  "base": "base.json",
+  "channels": [24, 24, 16],
   "hidden_size": 512,
+  "batch_size": 16,
+  "max_spikes": 8000,
   "reg_strength_conv": [0, 5e-9]
 }

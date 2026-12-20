@@ -7,8 +7,7 @@
   "val_subjects": [21, 22, 23],
 
   "channels": [16, 16, 8],
-  "downsample": "pool",
-  "readout": "avg_var_exp_weight",
+  "hidden_size": 256,
   "tau_mem_ms": 50.0,
   "tau_syn_ms": 5.0,
   "synapse": "exponential",

@@ -1,9 +1,0 @@
-{
-  "base": "base.json",
-  "runs": {
-    "target_200_seed1": {"reg_target": 200, "seed": 1},
-    "target_200_seed2": {"reg_target": 200, "seed": 2},
-    "target_400_b16_seed1": {"reg_target": 400, "seed": 1, "batch_size": 16, "max_spikes": 12484},
-    "target_400_b16_seed2": {"reg_target": 400, "seed": 2, "batch_size": 16, "max_spikes": 12484}
-  }
-}

@@ -20,7 +20,8 @@ one (it should agree within a recording or two), and compares the hand-written b
 with PyTorch's autograd.
 
 --keep-conv fixes conv1-3 at the final EventProp weights and trains only hidden and output. The
-other way round, conv layers from here and the rest by EventProp, is configs/layers.json.
+other way round, conv layers from here and the rest by EventProp, is train.py --init-run with
+--freeze conv1 conv2 conv3.
 
 The run folders have the layout of train.py: plots.py and ensemble.py work on them, in the
 environment of train.py.
@@ -147,8 +148,6 @@ class Network:
                        "conv3": (3, 3, c2, c3), "hidden": (3, 3, c3, hidden),
                        "output": (hidden, NUM_CLASSES)}
         self.a = float(np.exp(-1.0 / config["tau_syn_ms"]))
-        # synapses into conv1-3 (train.py --tau-syn-conv-ms; older runs have the one tau)
-        self.a_conv = float(np.exp(-1.0 / (config.get("tau_syn_conv_ms") or config["tau_syn_ms"])))
         self.b = float(np.exp(-1.0 / config["tau_mem_ms"]))
         self.slope, self.device = slope, device
         self.kernel = torch.tensor(readout_kernel(self.steps, self.a, np.exp(-1.0 / TAU_OUT_MS)),
@@ -181,9 +180,9 @@ class Network:
             return spikes.view(current.shape)
 
         w = self.weights
-        x = fire("conv1", F.conv2d(x, w["conv1"], stride=2), self.a_conv)
-        x = fire("conv2", F.conv2d(x, w["conv2"], padding=1), self.a_conv)
-        x = fire("conv3", F.conv2d(sum_pool(x), w["conv3"], padding=1), self.a_conv)
+        x = fire("conv1", F.conv2d(x, w["conv1"], stride=2), self.a)
+        x = fire("conv2", F.conv2d(x, w["conv2"], padding=1), self.a)
+        x = fire("conv3", F.conv2d(sum_pool(x), w["conv3"], padding=1), self.a)
         x = fire("hidden", F.conv2d(sum_pool(x), w["hidden"]), self.a)
         # the output neurons do not spike, so their mean voltage is linear in the hidden spikes
         x = torch.einsum("t,tbn->bn", self.kernel, x.view(steps, batch, -1))
@@ -289,15 +288,8 @@ def load_reference(run_dir):
     """Config, encoded training and validation recordings of an EventProp run."""
     config = json.loads((run_dir / "run_config.json").read_text())
     expected = dict(train_all=False, encoding="evdownsampling", synapse="exponential",
-                    subtract_reset=False, downsample="pool", hidden=True, lr_schedule="cosine",
-                    readout="avg_var_exp_weight", readout_start_ms=None, recurrent_weight_sd=0.0,
-                    adapt_beta=0.0, aug_window_ms=None, aug_blend=0.0, aug_anneal_epochs=0,
-                    tau_init=None, tau_lr=0.0, output_lr_factor=1.0, conv_lr_factor=1.0,
-                    conv_init="random", delay_layers=[], freeze=[])
-    # options that came later are not in older runs, where they were off
+                    subtract_reset=False, lr_schedule="cosine", freeze=[])
     other = {k: config[k] for k, v in expected.items() if k in config and config[k] != v}
-    other.update({k: config[k] for k, off in (("aug_mirror", 0), ("aug_aspect", 1))
-                  if config.get(k, off) != off})
     if other:
         raise SystemExit(f"{run_dir} uses settings this script does not have: {other}")
     if max(config["val_subjects"]) > LAST_TRAINING_SUBJECT:
@@ -450,9 +442,7 @@ def train(run_dir, args, device):
         say(f"Epoch {epoch}: train {100 * correct / len(train_x):.1f}%, validation "
             f"{100 * val_correct / len(val_x):.1f}%, loss {np.mean(losses):.4f}, "
             f"{seconds:.0f} s, spikes per neuron "
-            + " ".join(f"{val_counts[n].mean():.0f}" for n in SPIKING)
-            + (f", GPU memory {torch.cuda.max_memory_allocated() / 2**30:.1f} GB"
-               if epoch == 0 else ""))
+            + " ".join(f"{val_counts[n].mean():.0f}" for n in SPIKING))
 
     with open(out / "metrics.csv") as f:
         ours = list(csv.DictReader(f))

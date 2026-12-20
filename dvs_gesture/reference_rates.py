@@ -4,7 +4,8 @@ Runs in the PyTorch environment of the reference reproduction (torch, snntorch, 
 matplotlib), not in the mlGeNN one:
 
     python reference_rates.py --checkpoint ptq qat --subjects 21 22 23 \
-        --examples EXPERIMENTS/margins/examples.csv --ours EXPERIMENTS/dvs_gesture_..._regup_21-23
+        --ours RESULTS/<run validated on 21-23> \
+        --ours-neurons RESULTS/our_rates_<run>/per_neuron_rates.npz
 
 The network is rebuilt layer for layer as in the authors' PTQ/QAT training scripts and the
 checkpoint loaded into it (strictly, so every weight and neuron setting must fit):
@@ -12,13 +13,12 @@ checkpoint loaded into it (strictly, so every weight and neuron setting must fit
   conv1 5x5 stride 2 -> 15x15x16, conv2 3x3 -> 15x15x16, sum pool 2x2, conv3 3x3 -> 7x7x8,
   sum pool 2x2, hidden 256, output 11; snnTorch Leaky everywhere (beta 0.93 per 1 ms, threshold 1,
   subtract reset), the class is the output neuron with the most spikes.
-  ptq: PTQ/SpiNNaker2 checkpoint (= third_party/arfa2025), float weights; the one Jamie uses.
+  ptq: PTQ/SpiNNaker2 checkpoint (= third_party/arfa2025), float weights.
   qat: QAT/Training checkpoint, brevitas 8-bit weights.
 
 The recordings are the training recordings of --subjects. The authors trained on all training
 subjects, so for their network these are training data: their spike rates are fine to compare,
-their accuracy and margins here are not a held-out result. --test uses the test set instead, and
-is only for when the test set has been cleared for this.
+their accuracy here is not a held-out result. --test uses the test set instead.
 
 Files in --out:
   activity.csv              per checkpoint, window (whole recording, first 4 s) and layer: spikes
@@ -30,10 +30,6 @@ Files in --out:
   per_recording.csv         every recording: length, spikes per layer, output counts, prediction
   per_recording_counts_<checkpoint>_<w>.npz  spikes of every neuron in every recording, with the
                             gestures and subjects, for selectivity.py
-  NN_<kind>_<class>_sSS/    for every recording of --examples (margins.py): rasters.png,
-                            rasters_sorted.png, spike_rate.png, spike_counts.png, output.png, as
-                            rasters.py draws ours (the dashed line marks the end of our 4 s trial)
-  density_maps_<class>.png  spikes per pixel of input, conv1, conv2, conv3 (before pooling)
 """
 import argparse
 import csv
@@ -73,9 +69,7 @@ LEAKY = {"conv1": 1, "conv2": 3, "conv3": 6, "hidden": 10, "output": 12}
 SHAPES = {"input": (32, 32, 2), "conv1": (15, 15, 16), "conv2": (15, 15, 16), "conv3": (7, 7, 8),
           "hidden": (256,), "output": (11,)}
 SPIKING = tuple(LEAKY)
-SPIKE_COLOUR = "darkorange"
 NETWORK_COLOURS = ("tab:blue", "tab:green", "tab:purple", "tab:red", "tab:brown", "tab:olive")
-RATE_BIN_MS = 20
 FLOOR_HZ = 0.1
 WINDOWS = {"whole": None, "first4s": int(OUR_TRIAL_S * 1000 / BIN_MS)}
 WINDOW_TITLES = {"whole": "whole recording", "first4s": "first 4 s (our trial)"}
@@ -184,7 +178,7 @@ def run_batch(net, frames, device):
         frame = frames[b]
         t, p, yy, xx = np.nonzero(frame)
         counts = frame[t, p, yy, xx].astype(int)
-        # one raster mark per event; ids in (H, W, C) order as in rasters.py
+        # one entry per event; neuron ids in (H, W, C) order, as in our_rates.py
         layers["input"] = (np.repeat(t, counts) * BIN_MS * 1.0,
                            np.repeat((yy * 32 + xx) * 2 + p, counts), SHAPES["input"])
         for layer in LEAKY:
@@ -334,177 +328,6 @@ def plot_output_counts(path, title, outputs):
     save(fig, path, title)
 
 
-def by_channel(ids, shape):
-    """Raster row of each neuron, so that the neurons of one channel are next to each other."""
-    if len(shape) == 1:
-        return ids
-    height, width, channels = shape
-    pixel, channel = np.divmod(ids, channels)
-    return channel * height * width + pixel
-
-
-def pixel_counts(ids, shape):
-    counts = np.bincount(ids, minlength=int(np.prod(shape)))
-    return counts.reshape(shape).sum(axis=2)
-
-
-def mark_our_trial(ax, end):
-    if end > OUR_TRIAL_S:
-        ax.axvline(OUR_TRIAL_S, color="black", ls="--", lw=1)
-
-
-def by_count(ids, neurons):
-    """Raster row of each neuron, busiest neuron first, and the spike counts in that order."""
-    counts = np.bincount(ids, minlength=neurons)
-    order = np.argsort(-counts, kind="stable")
-    rank = np.empty(neurons, dtype=int)
-    rank[order] = np.arange(neurons)
-    return rank[ids], counts[order]
-
-
-def count_summary(counts):
-    """counts sorted busiest first: neurons with spikes, and how the spikes are shared."""
-    neurons, total = len(counts), counts.sum()
-    active = int((counts > 0).sum())
-    half = int(np.searchsorted(np.cumsum(counts), total / 2)) + 1 if total else 0
-    return active, (f"{100 * (1 - active / neurons):.0f}% silent, half of the spikes from "
-                    f"{100 * half / neurons:.1f}% of the neurons")
-
-
-def plot_rasters(path, title, layers, end, sort=False):
-    """sort: rows by spike count in the recording, busiest first (dashed line: silent below)."""
-    height = 6.0
-    fig, axes = plt.subplots(len(layers), 1, figsize=(22, height * len(layers)), sharex=True)
-    for ax, (name, (times, ids, shape)) in zip(axes, layers.items()):
-        neurons = int(np.prod(shape))
-        size = max(0.85 * height * 72 / neurons, 0.55)
-        rows = by_count(ids, neurons)[0] if sort else by_channel(ids, shape)
-        ax.plot(times / 1000.0, rows, ls="", marker="|", markersize=size,
-                markeredgewidth=0.55, color=SPIKE_COLOUR)
-        ax.set_ylim(neurons, 0)
-        ax.set_xlim(0, end)
-        mark_our_trial(ax, end)
-        unit = "events" if name == "input" else "spikes"
-        heading = f"{name}: {len(ids)} {unit}, {len(ids) / neurons:.1f} per neuron"
-        if sort:
-            active, shared = count_summary(by_count(ids, neurons)[1])
-            if active < neurons:
-                ax.axhline(active, color="grey", ls="--", lw=1)
-            ax.set_ylabel("neuron, busiest first", fontsize=14)
-            heading += f"; {shared}"
-            if end > OUR_TRIAL_S:
-                first = np.bincount(ids[times < OUR_TRIAL_S * 1000.0], minlength=neurons)
-                heading += f" (first 4 s: {100 * np.mean(first == 0):.0f}% silent)"
-        elif len(shape) == 3:
-            block = shape[0] * shape[1]
-            step = max(shape[2] // 12, 1)
-            ax.set_yticks((np.arange(0, shape[2], step) + 0.5) * block, range(0, shape[2], step))
-            ax.set_ylabel("channel", fontsize=14)
-        else:
-            ax.set_ylabel("class" if name == "output" else "neuron", fontsize=14)
-        ax.set_title(heading, fontsize=15, loc="left")
-        ax.tick_params(labelsize=12, labelbottom=True)
-    axes[-1].set_xlabel("time (s)", fontsize=14)
-    save(fig, path, title)
-
-
-def plot_rates(path, title, layers, end):
-    fig, axes = plt.subplots(len(layers), 1, figsize=(22, 3.6 * len(layers)), sharex=True)
-    edges = np.arange(0.0, end + RATE_BIN_MS / 2000.0, RATE_BIN_MS / 1000.0)
-    for ax, (name, (times, ids, shape)) in zip(axes, layers.items()):
-        counts, _ = np.histogram(times / 1000.0, edges)
-        rate = counts / np.prod(shape) / (RATE_BIN_MS / 1000.0)
-        ax.plot((edges[:-1] + edges[1:]) / 2, rate, color=SPIKE_COLOUR, lw=1.8)
-        ax.set_xlim(0, end)
-        ax.set_ylim(bottom=0)
-        mark_our_trial(ax, end)
-        ax.grid(alpha=0.3)
-        ax.set_ylabel("Hz per neuron", fontsize=14)
-        ax.set_title(f"{name}: mean {len(ids) / np.prod(shape) / end:.1f} Hz", fontsize=15,
-                     loc="left")
-        ax.tick_params(labelsize=12, labelbottom=True)
-    axes[-1].set_xlabel("time (s)", fontsize=14)
-    save(fig, path, title)
-
-
-def plot_counts(path, title, layers):
-    fig, axes = plt.subplots(len(layers), 1, figsize=(22, 3.6 * len(layers)))
-    for ax, (name, (_, ids, shape)) in zip(axes, layers.items()):
-        if len(shape) == 3:
-            counts, label = np.bincount(ids % shape[2], minlength=shape[2]), "channel"
-            ax.set_xticks(range(shape[2]), ("OFF", "ON") if name == "input" else None)
-        elif name == "output":
-            counts, label = np.bincount(ids, minlength=shape[0]), "class"
-        else:
-            counts = np.sort(np.bincount(ids, minlength=shape[0]))[::-1]
-            label = "neuron, sorted by spike count"
-        ax.bar(np.arange(len(counts)), counts, color=SPIKE_COLOUR,
-               width=0.8 if len(shape) == 3 or name == "output" else 1.0)
-        ax.margins(x=0.01)
-        ax.set_xlabel(label, fontsize=13)
-        ax.set_ylabel("spikes", fontsize=14)
-        ax.set_title(name, fontsize=15, loc="left")
-        ax.tick_params(labelsize=12)
-    save(fig, path, title)
-
-
-def plot_output(path, title, layers, voltage, true, predicted, second, names):
-    """Output voltages, output spikes so far per class (the answer if stopped there), final."""
-    colours = {second: "tab:green", predicted: "tab:red", true: "tab:blue"}
-    order = [c for c in range(NUM_CLASSES) if c not in colours] + list(colours)
-    role = {second: "second", predicted: "called", true: "true"}
-    if predicted == true:
-        role[true] = "true, called"
-    elif second == true:
-        role[true] = "true, second"
-    times, ids, _ = layers["output"]
-    steps = len(voltage)
-    cumulative = np.zeros((steps, NUM_CLASSES))
-    np.add.at(cumulative, (times.astype(int) // BIN_MS, ids), 1)
-    cumulative = np.cumsum(cumulative, axis=0)
-    t = np.arange(steps) * BIN_MS / 1000.0
-    fig, axes = plt.subplots(3, 1, figsize=(22, 22), height_ratios=(3, 3, 2))
-    for ax, values, label in ((axes[0], voltage, "output membrane"),
-                              (axes[1], cumulative, "output spikes so far")):
-        for c in order:
-            ax.plot(t, values[:, c], color=colours.get(c, "lightgrey"),
-                    lw=1.8 if c in colours else 1.0,
-                    label=f"{names[c]} ({role[c]})" if c in colours else None)
-        ax.set_xlim(0, t[-1])
-        mark_our_trial(ax, t[-1])
-        ax.grid(alpha=0.3)
-        ax.set_xlabel("time (s)", fontsize=14)
-        ax.set_ylabel(label, fontsize=14)
-        ax.legend(loc="upper left", bbox_to_anchor=(0, 1.1), ncols=3, fontsize=14, frameon=False)
-    axes[2].bar(range(NUM_CLASSES), cumulative[-1],
-                color=[colours.get(c, "lightgrey") for c in range(NUM_CLASSES)])
-    axes[2].set_xticks(range(NUM_CLASSES), names, rotation=20)
-    axes[2].set_ylabel("output spikes", fontsize=14)
-    for ax in axes:
-        ax.tick_params(labelsize=12)
-    save(fig, path, title)
-
-
-def plot_density(path, title, recordings):
-    maps = ["input", "conv1", "conv2", "conv3"]
-    fig, axes = plt.subplots(len(recordings), len(maps), squeeze=False,
-                             figsize=(5.5 * len(maps), 5.2 * len(recordings)))
-    for row, (label, layers) in zip(axes, recordings):
-        for ax, p in zip(row, maps):
-            _, ids, shape = layers[p]
-            image = ax.imshow(pixel_counts(ids, shape), cmap="magma", vmin=0)
-            fig.colorbar(image, ax=ax, fraction=0.046)
-            ax.set_xticks([])
-            ax.set_yticks([])
-            ax.set_title(f"{p} ({shape[0]}x{shape[1]})", fontsize=14)
-        row[0].set_ylabel(label, fontsize=13)
-    save(fig, path, title)
-
-
-def slug(name):
-    return name.lower().replace(" ", "_")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -512,9 +335,7 @@ def main():
     parser.add_argument("--subjects", type=int, nargs="+", default=[21, 22, 23],
                         help="training subjects whose recordings are used")
     parser.add_argument("--test", action="store_true",
-                        help="use the test set instead (only once it is cleared for this)")
-    parser.add_argument("--examples", type=Path, default=None,
-                        help="examples.csv of margins.py: also draw these recordings")
+                        help="use the test set instead")
     parser.add_argument("--ours-neurons", type=Path, nargs="*", default=[],
                         help="per_neuron_rates.npz of our_rates.py: add our neurons to the histograms")
     parser.add_argument("--ours", type=Path, nargs="*", default=[],
@@ -522,7 +343,7 @@ def main():
     parser.add_argument("--data", type=Path, default=DATA_DIR)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--limit", type=int, default=None,
-                        help="only the first N recordings and examples (a quick check)")
+                        help="only the first N recordings (a quick check)")
     parser.add_argument("--out", type=Path, default=RESULTS_DIR / "reference_rates")
     args = parser.parse_args()
 
@@ -538,18 +359,6 @@ def main():
     if args.limit is not None:
         indices = indices[:args.limit]
     print(f"{len(indices)} recordings of the {split}, device {device}")
-
-    examples = []
-    if args.examples is not None:
-        if args.test:
-            parser.error("--examples are validation recordings; not with --test")
-        with open(args.examples) as f:
-            for r in csv.DictReader(f):
-                i = int(r["index"])
-                if dataset.users[i] != int(r["subject"]) or names[dataset.targets[i]] != r["true"]:
-                    raise SystemExit(f"Recording {i} is not subject {r['subject']}, {r['true']}")
-                examples.append(r)
-        examples = examples[:args.limit]
 
     ours = [read_ours(d.resolve()) for d in args.ours]
     ours_neurons = {}
@@ -624,39 +433,6 @@ def main():
                               for layer in SPIKING))
         print(f"{label}: {right}/{len(indices)} right ({100 * right / len(indices):.1f}%)"
               + ("" if args.test else ", but these recordings were in its training set"))
-
-        # the example recordings, drawn as rasters.py draws ours
-        density = {}
-        for start in range(0, len(examples), args.batch_size):
-            chunk = examples[start:start + args.batch_size]
-            data = [reference_frames(dataset, int(r["index"])) for r in chunk]
-            results = run_batch(net, [f for f, _ in data], device)
-            for k, (r, (frames, target), (layers, voltage)) in enumerate(zip(chunk, data, results)):
-                n = start + k
-                out_counts = np.bincount(layers["output"][1], minlength=NUM_CLASSES)
-                ranked = np.argsort(out_counts, kind="stable")
-                predicted, second = int(ranked[-1]), int(ranked[-2])
-                end = len(frames) * BIN_MS / 1000.0
-                title = (f"{label}: {r['true']}, subject {r['subject']}, called {names[predicted]} "
-                         f"({out_counts[predicted]} spikes; second {names[second]}, "
-                         f"{out_counts[second]}). Ours ({r['kind'].replace('_', ' ')}): called "
-                         f"{r['predicted']}, margin {r['margin']}")
-                folder = out / name / f"{n:02d}_{r['kind']}_{slug(r['true'])}_s{r['subject']}"
-                folder.mkdir(parents=True, exist_ok=True)
-                plot_rasters(folder / "rasters.png", title, layers, end)
-                plot_rasters(folder / "rasters_sorted.png",
-                             f"{title}\nrows sorted by spike count in the recording", layers, end,
-                             sort=True)
-                plot_rates(folder / "spike_rate.png", title, layers, end)
-                plot_counts(folder / "spike_counts.png", title, layers)
-                plot_output(folder / "output.png", title, layers, voltage, names.index(r["true"]),
-                            predicted, second, names)
-                density.setdefault(r["true"], []).append(
-                    (f"{n:02d}, subject {r['subject']}\ncalled {names[predicted]}", layers))
-        for true, recordings in density.items():
-            plot_density(out / name / f"density_maps_{slug(true)}.png",
-                         f"{label}, {true}: spikes per pixel, summed over channels and the whole "
-                         "recording; each panel has its own scale", recordings)
 
     for w in WINDOWS:
         for label, rates in ours_neurons.items():
