@@ -4009,3 +4009,35 @@ not change the computation. But all three seeds were killed by the host memory l
 1-6 epochs: the host side grows far more with `max_spikes` than the estimate above (29.9 GB with 12,000). The
 cause in mlGeNN/PyGeNN is not established; the nodes have 979 GB for two A40s, so the runs are started again
 with 300 GB of host memory and nothing else changed.
+
+#### `arfa_neuron` with 300 GB of host memory (job 12489017, commit d0d43d6, 19-20 Dec)
+
+All three seeds ran the 100 epochs without a ring buffer error (`max_spikes` 36,000). Peak host memory 85.3-85.5 GB
+on each (just over the 80 GB that killed the earlier attempt), 10.2-11.9 h per run.
+
+| Seed | Last epoch | Mean of the last 20 | Best (epoch) | Train, last epoch |
+|---|---|---|---|---|
+| 1 | 22.3% | 23.1% | 50.8% (14) | 24.0% |
+| 2 | 67.8% | 66.5% | 67.8% (87) | 63.4% |
+| 3 | 59.5% | 57.9% | 63.3% (70) | 61.7% |
+| mean | **49.9%** | 49.2% | **60.6%** | |
+
+Seed 1 learns to about 50% by epoch 15 and then collapses: the hidden layer falls nearly silent (mean 62.8 spikes
+per neuron and trial at epoch 15, 0.3 at epoch 30, 0.1 at epoch 99, with 21-50% of its neurons silent) and conv3
+drops from 56 to 4-6 spikes, while conv1/conv2 stay active; training and test accuracy fall together to 22-24%.
+Seeds 2 and 3 keep all layers active and are still rising slowly at the end, but stay below `arfa_data`.
+
+### Summary of the Arfa-protocol comparison (test, 264 recordings, 3 seeds each)
+
+| Config | Last epoch | Best epoch chosen on the test set |
+|---|---|---|
+| Arfa et al., surrogate gradients (one run, their paper) | - | 95.07% |
+| `final_regup`, our protocol with augmentation (6 seeds, epoch 99) | 87.7% | - |
+| `arfa_ours`: our data and settings, their protocol (no augmentation) | 84.2% | 87.4% |
+| `arfa_data`: their data and optimiser, our neuron | 72.0% | 73.7% |
+| `arfa_neuron`: also their neuron (delta synapses, subtract reset, tau 13.78 ms) | 49.9% | 60.6% |
+
+Each step towards Arfa et al.'s conditions makes EventProp worse, not better; their own neuron model is the worst
+for EventProp (unstable, one seed in three collapses). The gap to 95% is not their protocol (choosing the epoch on
+the test set adds 1.7-10.7 points here but leaves every config far below 95%); it is the learning rule on this
+network, as the surrogate-gradient controls on our own network already showed.
