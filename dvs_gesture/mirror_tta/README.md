@@ -44,6 +44,41 @@ Check the number of completed predictions, the original-view baseline, the
 class changes on repeat and the final summary. Small floating-point changes
 in logits are possible even when all predicted classes agree.
 
+## Diagnose the 53 validation errors
+
+The independent inference run from revision `2794b71` reproduced the archived
+predicted classes on all 1,077 recordings, including the same 53 errors. Both
+runs used the same trained weights and frozen reference scores. Logits varied
+slightly across runs. This verifies inference with those artifacts. Training
+from scratch and generalization to the official test set remain separate checks.
+
+Run the following from `dvs_gesture/` on a CPU node using the project environment.
+The first directory supplies the diagnostic scores. The second is optional and
+checks alignment and stability. Omit `--details` to suppress recording paths.
+
+```bash
+python -B mirror_tta/analyze_errors.py /path/to/new_inference \
+    --compare /path/to/archived_inference --expect-correct 1024 --details
+```
+
+The report reads only the reference and the 16 mirror models used for the
+final score. It checks the original and repeated predictions, then groups
+errors by branch decisions, true class rank, confusion pair, subject, gesture
+and recording condition. `ScoreGap` is the difference between the highest
+score and the true-class score. Folder names supply the condition labels.
+
+For spatial scores B and normalized temporal scores T, consider
+`(1-w) B + w T` with `0 <= w <= 1`. Each competing class gives a linear
+constraint on w for the true class to come first. A recording is marked
+`Blocked` if the constraints have no common solution on every checked pass,
+even allowing ties and a tolerance of 1e-12. A nonempty interval only
+establishes the possibility of tying or winning for that recording.
+
+The maximum number of overlapping intervals bounds how many recordings
+could be correct with **one shared weight**. The pass order is first run,
+its repeat, comparison run and its repeat. These are optimistic bounds from
+validation labels. The tool does not choose a weight or change the model.
+
 ## Reproduce inference on Artemis
 
 Use a clean checkout and the existing [Artemis environment](../slurm/README.md).
@@ -134,5 +169,5 @@ The [archived protocol](reference_protocol.json) records the worker and model
 hashes. The original inference script had SHA-256
 `81791827e487a9f899f6c418ab4e7b267cfed586816fb685a9363fa7191c2d5c`.
 This checkout adapts the paths, preflight and launchers for new snapshots.
-The numbers above come from the archived run. A fresh run of this packaging
-has yet to be verified.
+The numbers above come from the archived run and its independent inference
+check on Artemis.
