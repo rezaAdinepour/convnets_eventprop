@@ -1,0 +1,36 @@
+{
+  "method": "Mirror test-time augmentation",
+  "training": false,
+  "learning_of_checkpoints": "EventProp",
+  "primary": "B + unit(mean original and unmirrored logits)",
+  "reference_correct": 1022,
+  "target": 1024,
+  "epoch_index": 99,
+  "seeds": [
+    1,
+    2
+  ],
+  "arms": [
+    "duplicate",
+    "mirror"
+  ],
+  "folds": [
+    "01-03",
+    "04-06",
+    "07-09",
+    "10-12",
+    "13-15",
+    "16-18",
+    "19-20",
+    "21-23"
+  ],
+  "model_sha256": "2e8f5b467e7cfba38ed0bda214d8f4b7d9c1af132860d7efd3d471fec772a292",
+  "worker_sha256": "76581c8e889c41889abbc7f887c2ed8a4df532fc24676adc7b6d2b552c213504",
+  "official_test_used": false,
+  "prediction_order": [
+    "original",
+    "mirrored",
+    "mirrored_repeat",
+    "original_repeat"
+  ]
+}

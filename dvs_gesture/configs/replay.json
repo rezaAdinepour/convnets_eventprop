@@ -1,0 +1,26 @@
+{
+  "base": "best.json",
+  "seed": 1,
+  "runs": {
+    "stock_04-06": {"val_subjects": [4, 5, 6]},
+    "stock_21-23": {"val_subjects": [21, 22, 23]},
+    "sync_04-06": {"val_subjects": [4, 5, 6], "same_batch": true},
+    "sync_21-23": {"val_subjects": [21, 22, 23], "same_batch": true},
+    "local_04-06": {
+      "val_subjects": [4, 5, 6], "same_batch": true,
+      "local_windows": 8, "local_weight": 0.25
+    },
+    "local_21-23": {
+      "val_subjects": [21, 22, 23], "same_batch": true,
+      "local_windows": 8, "local_weight": 0.25
+    },
+    "deep_04-06": {
+      "val_subjects": [4, 5, 6], "same_batch": true,
+      "local_windows": 8, "local_weight": 0.25, "aux_weight": 0.5
+    },
+    "deep_21-23": {
+      "val_subjects": [21, 22, 23], "same_batch": true,
+      "local_windows": 8, "local_weight": 0.25, "aux_weight": 0.5
+    }
+  }
+}

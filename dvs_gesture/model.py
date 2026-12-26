@@ -78,7 +78,7 @@ def load_weights(network, checkpoints, epoch, layers):
 
 def compile_for_training(network, example_timesteps, *, learning_rate, batch_size, max_spikes,
                          grad_limit, reg_strength, reg_target, conv_reg_strength=None, seed=1,
-                         frozen=()):
+                         frozen=(), record_loss=True):
     """EventProp with cross-entropy loss and a spike-count regulariser on every spiking layer.
 
     reg_strength is (below target, above target); conv_reg_strength, if given, replaces it for
@@ -96,7 +96,7 @@ def compile_for_training(network, example_timesteps, *, learning_rate, batch_siz
             optimisers[connection] = {"weight": Adam(alpha=0.0)}
     compiler = EventPropCompiler(
         example_timesteps=example_timesteps,
-        losses=SparseCategoricalCrossentropy(record_key="loss"),
+        losses=SparseCategoricalCrossentropy(record_key="loss" if record_loss else None),
         dt=BIN_MS, batch_size=batch_size, max_spikes=max_spikes,
         strict_buffer_checking=True, grad_limit=grad_limit, rng_seed=seed)
     return compiler.compile(network, name="dvs_gesture_train", optimisers=optimisers,

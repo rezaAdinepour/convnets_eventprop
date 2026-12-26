@@ -12,7 +12,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from ml_genn.callbacks import Checkpoint, OptimiserParamSchedule, SpikeRecorder
+from ml_genn.callbacks import Callback, Checkpoint, OptimiserParamSchedule, SpikeRecorder
 from ml_genn.serialisers import Numpy
 from ml_genn.utils.data import calc_max_spikes
 
@@ -21,6 +21,7 @@ from data import (ENCODINGS, EVDOWNSAMPLING_PARAMS, RESULTS_DIR, VALIDATION_SUBJ
                   max_spikes_per_neuron, split_train_validation)
 from model import (CHANNELS, HIDDEN_SIZE, LAYERS, SPIKING_WEIGHT_SD, SYNAPSES, TAU_MEM_MS,
                    TAU_SYN_MS, build_network, compile_for_training, load_weights)
+from replay_initial import apply_reference, find_reference, verify_start
 
 ACTIVITY_FIELDS = ["epoch", "split", "layer", "mean_per_neuron", "max_per_neuron",
                    "silent_fraction", "sd_across_neurons", "p5_per_neuron", "p50_per_neuron",
@@ -48,6 +49,12 @@ def apply_config(parser, config):
         action = actions.get(key)
         if action is None or key in ("config", "run", "help"):
             parser.error(f"Unknown config setting {key!r}")
+        # A store_true flag consumes no CLI arguments. Its JSON setting
+        # supplies a boolean default directly, including an explicit false.
+        if action.nargs == 0:
+            if not isinstance(value, bool):
+                parser.error(f"Config setting {key!r} requires JSON true or false")
+            continue
         values = value if isinstance(value, list) else [value]
         if isinstance(action.nargs, int) and len(values) != action.nargs:
             parser.error(f"Config setting {key!r} needs {action.nargs} values")
@@ -90,6 +97,24 @@ def spike_recorders(layers, split, num_examples):
             for layer in layers]
 
 
+class ValidationLogits(Callback):
+    """Capture the original loop's last validation pass for the reload comparison."""
+    def __init__(self, output, labels):
+        self.output = output
+        self.labels = labels
+
+    def create_state(self, compiled_network, **kwargs):
+        return compiled_network, []
+
+    def on_batch_end(self, state, batch, metrics):
+        net, batches = state
+        batches.append(net.get_readout(self.output).copy())
+
+    def on_epoch_end(self, state, epoch, metrics):
+        logits = np.concatenate(state[1])[:len(self.labels)]
+        np.savez("validation_last.npz", logits=logits, labels=self.labels, epoch=epoch)
+
+
 class CSVLog:
     def __init__(self, filename, fieldnames):
         self.filename = filename
@@ -102,7 +127,7 @@ class CSVLog:
             csv.DictWriter(f, self.fieldnames).writerow(row)
 
 
-def parse_args():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("data_root", type=Path)
@@ -150,6 +175,14 @@ def parse_args():
                           help="EventProp's limit on the adjoint jumps")
     training.add_argument("--max-spikes", type=int, default=8000,
                           help="spikes per neuron and trial the EventProp buffers hold")
+    training.add_argument("--same-batch", action="store_true",
+                          help="replay every batch before the next forward pass")
+    training.add_argument("--local-windows", type=int, default=0,
+                          help="number of temporal training windows, 0 to disable")
+    training.add_argument("--local-weight", type=float, default=0.0,
+                          help="weight of mean window cross-entropy in addition to gesture CE")
+    training.add_argument("--aux-weight", type=float, default=0.0,
+                          help="weight of mean CE of training-only conv2 and conv3 heads")
     training.add_argument("--reg-target", type=float, default=100.0,
                           help="spikes per neuron and trial")
     training.add_argument("--reg-strength", type=float, nargs=2, default=(5e-9, 5e-9),
@@ -158,13 +191,15 @@ def parse_args():
                           metavar=("BELOW", "ABOVE"), help="for conv1-3 (default: --reg-strength)")
     training.add_argument("--freeze", nargs="*", choices=LAYERS, default=[],
                           help="layers whose input weights are not trained")
+    training.add_argument("--initial-reference", type=Path,
+                          help="reuse only the untrained stock weights of a replay snapshot")
     training.add_argument("--init-run", type=Path,
                           help="start --init-layers from the last weights of this run (a folder, "
                                "or its name in the results folder)")
     training.add_argument("--init-layers", nargs="+", choices=LAYERS + ("output",),
                           default=["conv1", "conv2", "conv3"])
 
-    known, _ = parser.parse_known_args()
+    known, _ = parser.parse_known_args(argv)
     if known.config is not None:
         try:
             apply_config(parser, load_config(known.config, known.run))
@@ -172,7 +207,7 @@ def parse_args():
             parser.error(str(error))
     elif known.run is not None:
         parser.error("--run needs --config")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.seed == 0:
         parser.error("--seed 0 makes GeNN pick a random seed")
@@ -180,6 +215,18 @@ def parse_args():
         parser.error("--warmup-epochs must be in [0, --epochs)")
     if args.test_every_epoch and not args.train_all:
         parser.error("--test-every-epoch needs --train-all")
+    if not all(np.isfinite(v) and v >= 0 for v in (args.local_weight, args.aux_weight)):
+        parser.error("Loss weights must be finite and nonnegative")
+    if not ((args.local_windows == 0 and args.local_weight == 0) or
+            (2 <= args.local_windows <= 16 and args.local_weight > 0)):
+        parser.error("Use 2 to 16 --local-windows with positive --local-weight, or zero for both")
+    if (args.local_weight or args.aux_weight) and not args.same_batch:
+        parser.error("Training-only losses need --same-batch")
+    if args.same_batch:
+        if args.test_every_epoch or args.freeze or args.init_run is not None:
+            parser.error("--same-batch trains from scratch without freezing or test monitoring")
+        if args.batch_size < 2 or not float(args.reg_target).is_integer() or args.reg_target < 0:
+            parser.error("--same-batch needs batch size >= 2 and a nonnegative integer spike target")
     args.aug_zoom = tuple(args.aug_zoom)
     if (args.aug_shift_px < 0 or args.aug_rotate_deg < 0
             or not 0 < args.aug_zoom[0] <= args.aug_zoom[1]):
@@ -189,6 +236,14 @@ def parse_args():
     args.reg_strength = tuple(args.reg_strength)
     if args.reg_strength_conv is not None:
         args.reg_strength_conv = tuple(args.reg_strength_conv)
+    if args.initial_reference is not None:
+        if args.init_run or args.freeze or args.train_all or args.test_every_epoch:
+            parser.error("--initial-reference requires validation from scratch without freezing")
+        try:
+            args.initial_reference, args.initial_sha256 = find_reference(
+                args.initial_reference.resolve(), args)
+        except (OSError, ValueError, KeyError) as error:
+            parser.error(str(error))
     if args.init_run is not None:
         args.init_run = (RESULTS_DIR / args.init_run).resolve()
         other = json.loads((args.init_run / "run_config.json").read_text())
@@ -227,6 +282,7 @@ def main():
     if args.train_all:
         train_x = train_x + val_x
         train_y = np.concatenate((train_y, val_y))
+        train_len = np.concatenate((train_len, val_len))
         val_x, val_y = [], val_y[:0]
         if args.test_every_epoch:
             # the test set takes the place of the validation recordings
@@ -266,14 +322,19 @@ def main():
               f"epoch {args.init_epoch}")
     input_pop, output_pop = network.populations[0], network.populations[-1]
     spiking = network.populations[1:-1]
+    if args.same_batch:
+        from same_batch import SameBatchTrainer, prepare_network
+        heads = prepare_network(network, spiking, output_pop, args)
     compiled = compile_for_training(
         network, example_timesteps, learning_rate=args.lr, batch_size=args.batch_size,
         max_spikes=args.max_spikes, grad_limit=args.grad_limit, reg_strength=args.reg_strength,
         reg_target=args.reg_target, conv_reg_strength=args.reg_strength_conv, seed=args.seed,
-        frozen=args.freeze)
+        frozen=args.freeze, record_loss=not args.same_batch)
 
     metrics_log = CSVLog("metrics.csv", ["epoch", "train_correct", "train_total", "train_loss",
                                          "val_correct", "val_total", "seconds", "lr"]
+                         + (["updates", "val_loss", "local_ce", "auxiliary_ce", "objective"]
+                            if args.same_batch else ["backward_batches"])
                          + (["test_correct", "test_total"] if args.test_every_epoch else []))
     spikes_log = CSVLog("spikes.csv", ACTIVITY_FIELDS)
     checkpoint = Checkpoint(Numpy("checkpoints"))
@@ -281,7 +342,15 @@ def main():
     augment_rng = np.random.default_rng(args.seed)
 
     with compiled:
+        if args.initial_reference is not None:
+            apply_reference(compiled, args.initial_reference)
         compiled.save(("initial",), Numpy("checkpoints"))
+        if args.initial_reference is not None:
+            verify_start(args.initial_sha256, args.aux_weight)
+            # Start shuffling from the same seed regardless of graph construction.
+            np.random.seed(args.seed)
+        if args.same_batch:
+            trainer = SameBatchTrainer(compiled, input_pop, spiking, heads, args)
         for epoch in range(args.epochs):
             start = perf_counter()
             epoch_x = train_x
@@ -290,32 +359,43 @@ def main():
                                          args.aug_rotate_deg)
                 if args.batch_size * calc_max_spikes(epoch_x) > input_buffer:
                     raise ValueError(f"Augmented input needs more than {input_buffer} spikes")
-            callbacks = ["batch_progress_bar", checkpoint, schedule,
-                         *spike_recorders(spiking, "train", len(train_x))]
-            if len(val_x):
-                train_metrics, val_metrics, train_data, val_data = compiled.train_validate(
-                    {input_pop: epoch_x}, {output_pop: train_y},
-                    validation_x={input_pop: val_x}, validation_y={output_pop: val_y},
-                    num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks,
-                    validation_callbacks=spike_recorders(spiking, held_out, len(val_x)))
+            lr = args.lr * lr_factor(epoch, args.epochs, args.warmup_epochs, args.lr_schedule)
+            extra = {}
+            if args.same_batch:
+                train, train_data, val, val_data, extra = trainer.epoch(
+                    epoch, lr, epoch_x, train_y, train_len, val_x, val_y)
+                compiled.save((epoch,), Numpy("checkpoints"))
+                train_loss = train.loss / train.total
             else:
-                train_metrics, train_data = compiled.train(
-                    {input_pop: epoch_x}, {output_pop: train_y},
-                    num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks)
-                val_metrics, val_data = None, None
-
-            train = train_metrics[output_pop]
-            # an infinite loss is fine (the recorded -log p underflowed), nan is not
-            train_loss = float(np.mean(train_data["loss"]))
+                callbacks = ["batch_progress_bar", checkpoint, schedule,
+                             *spike_recorders(spiking, "train", len(train_x))]
+                if len(val_x):
+                    val_callbacks = spike_recorders(spiking, held_out, len(val_x))
+                    if epoch == args.epochs - 1 and not args.test_every_epoch:
+                        val_callbacks.append(ValidationLogits(output_pop, val_y))
+                    train_metrics, val_metrics, train_data, val_data = compiled.train_validate(
+                        {input_pop: epoch_x}, {output_pop: train_y},
+                        validation_x={input_pop: val_x}, validation_y={output_pop: val_y},
+                        num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks,
+                        validation_callbacks=val_callbacks)
+                    val = val_metrics[output_pop]
+                else:
+                    train_metrics, train_data = compiled.train(
+                        {input_pop: epoch_x}, {output_pop: train_y},
+                        num_epochs=1, start_epoch=epoch, shuffle=True, callbacks=callbacks)
+                    val, val_data = None, None
+                train = train_metrics[output_pop]
+                # Legacy mlGeNN records a delayed loss which can underflow.
+                train_loss = float(np.mean(train_data["loss"]))
+                extra["backward_batches"] = len(train_data["loss"])
             if np.isnan(train_loss):
                 raise FloatingPointError(f"Training loss is nan in epoch {epoch}")
             row = dict(epoch=epoch, train_correct=train.correct, train_total=train.total,
                        train_loss=train_loss, seconds=round(perf_counter() - start, 1),
-                       lr=args.lr * lr_factor(epoch, args.epochs, args.warmup_epochs,
-                                              args.lr_schedule))
+                       lr=lr, **extra)
             held_out_score = ""
-            if val_metrics is not None:
-                correct, total = val_metrics[output_pop].correct, val_metrics[output_pop].total
+            if val is not None:
+                correct, total = val.correct, val.total
                 prefix = "test" if args.test_every_epoch else "val"
                 row.update({f"{prefix}_correct": correct, f"{prefix}_total": total})
                 held_out_score = f", {held_out} {correct}/{total}"
