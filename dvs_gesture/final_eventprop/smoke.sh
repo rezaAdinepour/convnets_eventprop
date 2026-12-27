@@ -15,6 +15,12 @@ if [[ "$mode" == cpu || "$mode" == gpu ]]; then
 
     source ./dvs_gesture/slurm/env.sh
 
+    unset DVS_TEMPORAL_ARCHIVE
+
+    if [[ -f "$PWD/temporal_training.npz" ]]; then
+        export DVS_TEMPORAL_ARCHIVE="$PWD/temporal_training.npz"
+    fi
+
     DVS_SOURCE_COMMIT=$(cat source_commit.txt)
     export DVS_SOURCE_COMMIT
 
@@ -388,6 +394,26 @@ run=$(mktemp -d \
 
 echo "Experiment folder: $run"
 
+if [[ -n ${2:-} ]]; then
+
+    archive=$(realpath -e "$2")
+
+    expected=47a462252731956937dc1e10b9ed147dc160350688d57f47d556b5b926e8271c
+
+    actual=$(sha256sum "$archive" | cut -d' ' -f1)
+
+    test "$actual" = "$expected"
+
+    cp -- "$archive" "$run/temporal_training.npz"
+
+    copied=$(sha256sum "$run/temporal_training.npz" | cut -d' ' -f1)
+
+    test "$copied" = "$expected"
+
+    echo "Verified temporal training archive copied PASS"
+
+fi
+
 git archive --format=tar "$rev" dvs_gesture \
     | tar -x -C "$run"
 
@@ -406,6 +432,10 @@ echo "1. Freezing experiment sources"
         | xargs -0 sha256sum
 
     sha256sum source_commit.txt
+
+    if [[ -f temporal_training.npz ]]; then
+        sha256sum temporal_training.npz
+    fi
 
 } > frozen.sha256
 

@@ -28,6 +28,7 @@ from ml_genn.utils.data import (
 )
 
 from preprocessing import training_folds
+from training_reference import TemporalReference
 
 from features import (
     ENCODING_SEED,
@@ -120,7 +121,17 @@ def read_training_inputs(branch, data, cache, location):
 
     raw_hash = hashlib.sha256()
 
-    for batch in training_folds(data, cache, location):
+    reference = None
+    reference_report = None
+
+    archive = os.environ.get("DVS_TEMPORAL_ARCHIVE")
+
+    if branch == "temporal" and archive:
+        reference = TemporalReference(archive)
+
+    for fold, batch in enumerate(
+        training_folds(data, cache, location)
+    ):
 
         labels.append(
             np.asarray(batch.labels, dtype=np.int64)
@@ -167,6 +178,11 @@ def read_training_inputs(branch, data, cache, location):
                 batch.lengths,
             )
 
+            if reference is not None:
+                temporal = reference.select(
+                    fold, batch, temporal
+                )
+
             feature_blocks.append(
                 spatial if branch == "spatial" else temporal
             )
@@ -178,6 +194,9 @@ def read_training_inputs(branch, data, cache, location):
         )
 
     check_hash("raw", raw_hash)
+
+    if reference is not None:
+        reference_report = reference.finish()
 
     y = np.concatenate(labels)
     paths = np.concatenate(paths)
@@ -286,7 +305,7 @@ def read_training_inputs(branch, data, cache, location):
     print("Class counts:", np.bincount(y).tolist())
     print("Training-only data PASS")
 
-    return x, y, paths
+    return x, y, paths, reference_report
 
 
 def verify_buffers(branch, x):
@@ -943,7 +962,7 @@ def main():
 
     np.random.seed(args.seed)
 
-    x, y, paths = read_training_inputs(
+    x, y, paths, reference_report = read_training_inputs(
         args.branch,
         args.data,
         args.cache,
@@ -966,6 +985,16 @@ def main():
 
     destination = args.output.resolve()
     destination.mkdir(exist_ok=False)
+
+    if reference_report is not None:
+
+        with (destination / "temporal_reference.json").open("x") as f:
+            json.dump(
+                reference_report,
+                f,
+                indent=2,
+                allow_nan=False,
+            )
 
     epochs = 2 if args.mode == "smoke" else net_api.EPOCHS
 
