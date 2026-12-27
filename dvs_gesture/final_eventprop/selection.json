@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "dataset": "DVS Gesture",
+  "method": "B_center_scale",
+  "learning_rule": "EventProp",
+  "source_commit": "49f3fe90286a06b822875159c75a006f0ee6a6a8",
+  "backup_manifest_sha256": "ecf0e107d520c407e512d9c69766838fcec78b0a8ce5dd45501babaec23682c9",
+  "validation": {
+    "protocol": "8-fold subject-independent",
+    "training_subjects": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ],
+    "recordings": 1077,
+    "correct": 1045,
+    "errors": 32,
+    "accuracy_percent": 97.02878366,
+    "correct_by_fold": [
+      150,
+      150,
+      142,
+      87,
+      150,
+      138,
+      88,
+      140
+    ],
+    "checkpoint_index": 99,
+    "training_epochs": 100,
+    "training_seeds": [
+      1,
+      2
+    ],
+    "encoding_seed": 1,
+    "prediction_sha256": "87b67de2593caf79ea6595fc4244fe4026031dc779a585fa9ebd453c44a80e43"
+  },
+  "preprocessing": {
+    "encoding": "evdownsampling",
+    "crop_ms": 4000,
+    "evd_parameters": [
+      420.0,
+      16.0,
+      1.2
+    ]
+  },
+  "branches": {
+    "regup": {
+      "channels": [
+        24,
+        24,
+        16
+      ],
+      "hidden_size": 512,
+      "batch_size": 16,
+      "learning_rate": 0.012,
+      "inference": "weighted Grid2"
+    },
+    "spatial": {
+      "representation": "full",
+      "input_shape": [
+        4,
+        4,
+        3152
+      ],
+      "timesteps": 128,
+      "input_window": 96,
+      "filters": 16,
+      "batch_size": 32,
+      "learning_rate": 0.001
+    },
+    "temporal": {
+      "representation": "center_scale",
+      "input_shape": [
+        4,
+        4,
+        2368
+      ],
+      "timesteps": 128,
+      "input_window": 96,
+      "filters": 16,
+      "batch_size": 32,
+      "learning_rate": 0.001,
+      "bin_ms": 20,
+      "lags_ms": [
+        20,
+        80,
+        160
+      ],
+      "mirror_training": true,
+      "mirror_inference": false
+    }
+  },
+  "fusion": {
+    "normalization": "row_centered_L2",
+    "spatial": "unit(unit(mean_grid2) + unit(mean_full))",
+    "final": "spatial + unit(mean_center_scale_original)"
+  },
+  "ridge_classifier": false,
+  "official_test_used_for_this_validation": false,
+  "official_test_accuracy": null
+}
